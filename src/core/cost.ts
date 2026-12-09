@@ -1,50 +1,74 @@
-/**
- * Cost of the next single item given owned count.
- * costOf(base, factor, owned) = base × factor^owned
- */
-export function costOf(base: number, factor: number, owned: number): number {
-  return base * Math.pow(factor, owned);
+import { MIN_GROWING_PRICE_FACTOR, VALUE_CAP } from "./data";
+
+function isAmount(value: number): boolean {
+  return Number.isFinite(value) && value >= 0 && value <= VALUE_CAP;
 }
 
-/**
- * Cost of buying n items at once (geometric series).
- * costOfN(base, factor, owned, n) = base × factor^owned × (factor^n − 1) / (factor − 1)
- */
-export function costOfN(base: number, factor: number, owned: number, n: number): number {
-  if (n <= 0) return 0;
-  if (factor === 1) return base * n;
-  return base * Math.pow(factor, owned) * (Math.pow(factor, n) - 1) / (factor - 1);
+function checkCurve(base: number, factor: number, owned: number): void {
+  if (!isAmount(base) || base === 0) throw new RangeError("Invalid base price");
+  if (!Number.isFinite(factor) || (factor !== 1 && factor < MIN_GROWING_PRICE_FACTOR)) {
+    throw new RangeError("Invalid price growth factor");
+  }
+  if (!Number.isSafeInteger(owned) || owned < 0) throw new RangeError("Invalid owned count");
 }
 
-/**
- * The largest n such that costOfN(base, factor, owned, n) ≤ have.
- * Exact for n up to 10,000: checks the result and the result + 1 with costOfN.
- */
+function priceAt(base: number, factor: number, owned: number): number {
+  const growth = factor ** owned;
+  // A small base can keep the price payable even when the power alone overflows.
+  return Number.isFinite(growth) ? base * growth : Math.exp(Math.log(base) + owned * Math.log(factor));
+}
+
+/** Null means the next price exceeds the largest playable balance. */
+export function costOf(base: number, factor: number, owned: number): number | null {
+  checkCurve(base, factor, owned);
+  const price = priceAt(base, factor, owned);
+  return price <= VALUE_CAP ? price : null;
+}
+
+function sumGrowingPrices(base: number, factor: number, owned: number, limit: number, balance: number) {
+  let total = 0;
+  let quantity = 0;
+  while (quantity < limit) {
+    const price = priceAt(base, factor, owned + quantity);
+    const next = total + price;
+    if (next > balance) break;
+    total = next;
+    quantity += 1;
+  }
+  return { total, quantity };
+}
+
+/** Sum single prices in purchase order. Null means the quote exceeds the balance cap. */
+export function costOfN(base: number, factor: number, owned: number, n: number): number | null {
+  checkCurve(base, factor, owned);
+  if (!Number.isSafeInteger(n) || n < 0 || n > Number.MAX_SAFE_INTEGER - owned) {
+    throw new RangeError("Invalid purchase count");
+  }
+  if (factor === 1) {
+    const total = base * n;
+    return total <= VALUE_CAP ? total : null;
+  }
+  const quote = sumGrowingPrices(base, factor, owned, n, VALUE_CAP);
+  return quote.quantity === n ? quote.total : null;
+}
+
+/** The largest representable quantity whose quote is within the balance. */
 export function maxAffordable(base: number, factor: number, owned: number, have: number): number {
-  if (have <= 0) return 0;
-  if (costOf(base, factor, owned) > have) return 0;
+  checkCurve(base, factor, owned);
+  if (!isAmount(have) || have === 0) return 0;
+  const limit = Number.MAX_SAFE_INTEGER - owned;
+  if (factor !== 1) return sumGrowingPrices(base, factor, owned, limit, have).quantity;
 
-  // Binary search for the largest affordable n
-  let lo = 1;
-  let hi = 10000;
-  while (lo < hi) {
-    const mid = Math.ceil((lo + hi) / 2);
-    if (costOfN(base, factor, owned, mid) <= have) {
-      lo = mid;
-    } else {
-      hi = mid - 1;
-    }
+  let low = 0;
+  let high = limit;
+  while (low < high) {
+    const mid = low + Math.ceil((high - low) / 2);
+    if (base * mid <= have) low = mid;
+    else high = mid - 1;
   }
-  // Verify: lo should be affordable, lo+1 should not be
-  if (costOfN(base, factor, owned, lo + 1) <= have) {
-    return lo + 1;
-  }
-  return lo;
+  return low;
 }
 
-/**
- * Compare exact numbers to decide affordability. Never compares shown text.
- */
-export function canAfford(have: number, cost: number): boolean {
-  return have >= cost;
+export function canAfford(have: number, cost: number | null): boolean {
+  return cost !== null && isAmount(have) && isAmount(cost) && have >= cost;
 }

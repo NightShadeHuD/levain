@@ -52,3 +52,16 @@ receipt written: artifacts/gates-receipt verified at b57d84b
 **Lesson:**
 - A handoff that says the scope is locked should say so with the file present: a lock is only as good as the file that carries it.
 **Models:** built by the harness default subagent model (unpinned); reviewed by @inspector (0 Important findings); verified by @verifier.
+
+## Codex
+
+### 2026-12-09 T-2c: price and display boundaries
+
+Bulk quotes now sum single quotes for growing prices. Buy Max uses that same sum. The shared formatter checks the decimal boundary against the original amount before choosing a notation. The restored floor matches the suite and is visible to Git without including scaffold scripts.
+
+`PLANTED_SECONDS=full bash tests/gates.sh --breaks-from docs/briefs/T-2c.md` caught all five named regressions. The self-review checked exact balances, the scientific crossover, the over-cap quote, and the scope of the test-floor ignore exception. It found no Important issues. The suite reported `16 tests, 16 executed, 0 failed, 0 skipped`.
+
+```text
+19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
+  6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
+```

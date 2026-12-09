@@ -1,138 +1,55 @@
-import { SUFFIXES, THRESHOLDS } from "./data";
+import { SCIENTIFIC_START_EXPONENT, SUFFIX_START_EXPONENT, SUFFIXES, VALUE_CAP } from "./data";
 
-/** Round a number to three significant figures.
- *  up=false → round down (amounts), up=true → round up (costs).
- *  Returns { q, e } where the rounded value is q * 10^(e-2).
- */
-function roundSig(x: number, up: boolean): { q: number; e: number } {
-  if (x === 0) return { q: 0, e: 0 };
-  let e = Math.floor(Math.log10(x));
-  const scale = 10 ** (e - 2);
-  let q: number;
-  if (up) {
-    q = Math.ceil(x / scale);
-    while ((q - 1) * scale >= x) q -= 1;
-  } else {
-    q = Math.floor(x / scale);
-    while (q * scale > x) q -= 1;
+export type NumberStyle = "suffix" | "scientific";
+
+function roundSignificant(value: number, up: boolean): { digits: string; exponent: number } {
+  const nearest = value.toExponential(2);
+  const [mantissa, exponentText] = nearest.split("e") as [string, string];
+  let exponent = Number(exponentText);
+  let coefficient = Number(mantissa.replace(".", ""));
+
+  // Compare the decimal boundary with the original Number before scaling it for display.
+  const candidate = Number(nearest);
+  if (up && candidate < value) coefficient += 1;
+  if (!up && candidate > value) coefficient -= 1;
+  if (coefficient === 1000) {
+    coefficient = 100;
+    exponent += 1;
+  } else if (coefficient === 99) {
+    coefficient = 999;
+    exponent -= 1;
   }
-  if (q >= 1000) {
-    q = 100;
-    e += 1;
-  }
-  return { q, e };
+  return { digits: String(coefficient), exponent };
 }
 
-/** Format a number to exactly three significant figures. */
-function formatThreeSig(v: number): string {
-  if (v >= 100) return String(Math.round(v));
-  if (v >= 10) return v.toFixed(1);
-  return v.toFixed(2);
+function format(value: number, up: boolean, mode: NumberStyle): string {
+  if (!Number.isFinite(value) || value < 0 || value > VALUE_CAP) {
+    throw new RangeError("Cannot format an amount outside the playable range");
+  }
+
+  const scientific = mode === "scientific";
+  const startExponent = scientific ? SCIENTIFIC_START_EXPONENT : SUFFIX_START_EXPONENT;
+  const limit = 10 ** startExponent;
+  if (value < limit) {
+    const whole = up ? Math.ceil(value) : Math.floor(value);
+    if (whole < limit) return whole.toLocaleString("en-US");
+    value = whole;
+  }
+
+  const { digits, exponent } = roundSignificant(value, up);
+  const group = Math.floor((exponent - SUFFIX_START_EXPONENT) / 3);
+  const suffix = scientific ? undefined : SUFFIXES[group];
+  if (suffix === undefined) return `${digits[0]}.${digits.slice(1)}e${exponent}`;
+
+  const wholeDigits = (exponent - SUFFIX_START_EXPONENT) % 3 + 1;
+  if (wholeDigits === digits.length) return digits + suffix;
+  return `${digits.slice(0, wholeDigits)}.${digits.slice(wholeDigits)}${suffix}`;
 }
 
-/**
- * Format a number for display as an amount (rounds down).
- * Plain with no decimals up to 999,999. From 1,000,000: three significant figures with a suffix.
- * K is never used above a million (1,000,000 shows 1.00M).
- * Above Dc (1e36 and up): scientific notation.
- * If mode is "scientific", scientific from 1,000 up.
- */
-export function formatAmount(x: number, mode?: string): string {
-  if (x === 0) return "0";
-
-  // Below a million: round down to whole number
-  if (x < 1000000) {
-    const val = Math.floor(x);
-    if (mode === "scientific" && val >= 1000) {
-      return toScientific(val);
-    }
-    if (val < 1000) return String(val);
-    return val.toLocaleString("en-US");
-  }
-
-  // From 1M upward: three significant figures with suffix
-  // THRESHOLDS has 11 entries (M through Dc at 1e36); values at or above the last threshold
-  // go to scientific notation.
-  for (let i = 0; i < THRESHOLDS.length - 1; i++) {
-    const threshold = THRESHOLDS[i]!;
-    const nextThreshold = THRESHOLDS[i + 1]!;
-    if (x >= threshold && x < nextThreshold) {
-      const display = x / threshold;
-      const { q, e } = roundSig(display, false);
-      const rounded = q * Math.pow(10, e - 2);
-      if (rounded >= 1000) {
-        return formatThreeSig(1) + SUFFIXES[i + 1];
-      }
-      return formatThreeSig(rounded) + SUFFIXES[i];
-    }
-  }
-
-  // At or above Dc (1e36)
-  return toScientific(x);
+export function formatAmount(value: number, mode: NumberStyle = "suffix"): string {
+  return format(value, false, mode);
 }
 
-/**
- * Format a number for display as a cost (rounds up).
- * Same rules as formatAmount but rounds up instead of down.
- */
-export function formatCost(x: number, mode?: string): string {
-  if (x === 0) return "0";
-
-  // Below a million: round up to whole number
-  if (x < 1000000) {
-    const val = Math.ceil(x);
-    // After rounding up, val might cross into the million range
-    if (val >= 1000000) {
-      for (let i = 0; i < THRESHOLDS.length - 1; i++) {
-        const threshold = THRESHOLDS[i]!;
-        const nextThreshold = THRESHOLDS[i + 1]!;
-        if (val >= threshold && val < nextThreshold) {
-          const display = val / threshold;
-          const { q, e } = roundSig(display, true);
-          const rounded = q * Math.pow(10, e - 2);
-          if (rounded >= 1000) {
-            return formatThreeSig(1) + SUFFIXES[i + 1];
-          }
-          return formatThreeSig(rounded) + SUFFIXES[i];
-        }
-      }
-      return toScientific(val, true);
-    }
-    if (mode === "scientific" && val >= 1000) {
-      return toScientific(val, true);
-    }
-    if (val < 1000) return String(val);
-    return val.toLocaleString("en-US");
-  }
-
-  // From 1M upward: three significant figures with suffix
-  for (let i = 0; i < THRESHOLDS.length - 1; i++) {
-    const threshold = THRESHOLDS[i]!;
-    const nextThreshold = THRESHOLDS[i + 1]!;
-    if (x >= threshold && x < nextThreshold) {
-      const display = x / threshold;
-      const { q, e } = roundSig(display, true);
-      const rounded = q * Math.pow(10, e - 2);
-      if (rounded >= 1000) {
-        return formatThreeSig(1) + SUFFIXES[i + 1];
-      }
-      return formatThreeSig(rounded) + SUFFIXES[i];
-    }
-  }
-
-  // At or above Dc (1e36)
-  return toScientific(x, true);
-}
-
-/** Convert a number to scientific notation with 3 significant figures. */
-function toScientific(x: number, up?: boolean): string {
-  if (x === 0) return "0";
-  const exp = Math.floor(Math.log10(x));
-  const mantissa = x / Math.pow(10, exp);
-  const { q, e } = roundSig(mantissa, up ?? false);
-  const roundedMantissa = q * Math.pow(10, e - 2);
-  const mantissaExp = Math.floor(Math.log10(roundedMantissa));
-  const display = roundedMantissa / Math.pow(10, mantissaExp);
-  const finalExp = exp + mantissaExp;
-  return formatThreeSig(display) + "e" + finalExp;
+export function formatCost(value: number, mode: NumberStyle = "suffix"): string {
+  return format(value, true, mode);
 }

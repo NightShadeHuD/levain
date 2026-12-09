@@ -4,7 +4,8 @@ artifacts/
 # The gate scaffold: installed locally, never published (owner, 2026-11-25). Reinstall with the scaffold's
 # scripts/init-project.sh after a clone; rebuild gate.config with its onboard.py, then list docs/GAME-DESIGN.md
 # and docs/kilo-notes.md in UNCHECKED_DOC_FILES.
-tests/
+tests/*
+!tests/expected-count.txt
 .claude/
 AGENTS.md
 CLAUDE.md

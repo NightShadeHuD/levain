@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { formatAmount, formatCost } from "../src/core/format";
+import { canAfford } from "../src/core/cost";
 
 test("format: numbers match the table", () => {
   // Plain numbers up to 999,999
@@ -69,6 +70,8 @@ test("format: costs round up, amounts down, affordability is exact", () => {
   // Affordability uses exact numbers, not shown text
   expect(formatAmount(999999.9)).toBe("999,999");
   expect(formatCost(999999.1)).toBe("1.00M");
+  expect(canAfford(999999.9, 999999.1)).toBe(true);
+  expect(canAfford(999999.1, 999999.9)).toBe(false);
 
   // Three significant figures: costs round up
   expect(formatCost(1231000)).toBe("1.24M");
@@ -84,4 +87,26 @@ test("format: costs round up, amounts down, affordability is exact", () => {
 
   // Scientific mode
   expect(formatCost(1234, "scientific")).toBe("1.24e3");
+});
+
+test("format: rounds across decimal boundaries using the original amount", () => {
+  expect(formatCost(1010000.0000000001)).toBe("1.02M");
+  expect(formatAmount(4049999.9999999995)).toBe("4.04M");
+  expect(formatAmount(1130000)).toBe("1.13M");
+  expect(formatCost(1130000)).toBe("1.13M");
+  expect(formatAmount(999999999999999900)).toBe("999Qa");
+  expect(formatCost(999999999999999900)).toBe("1.00Qi");
+  expect(formatCost(9.999e35)).toBe("1.00e36");
+  expect(formatAmount(1e300)).toBe("1.00e300");
+});
+
+test("format: scientific mode survives a suffix boundary and rejects invalid amounts", () => {
+  expect(formatAmount(1e6, "scientific")).toBe("1.00e6");
+  expect(formatCost(999999.2, "scientific")).toBe("1.00e6");
+  expect(formatCost(999.2, "scientific")).toBe("1.00e3");
+  expect(formatAmount(999.9, "scientific")).toBe("999");
+  expect(formatCost(1010000.0000000001, "scientific")).toBe("1.02e6");
+  expect(() => formatAmount(NaN)).toThrow(RangeError);
+  expect(() => formatCost(Infinity)).toThrow(RangeError);
+  expect(() => formatAmount(-0.1)).toThrow(RangeError);
 });
