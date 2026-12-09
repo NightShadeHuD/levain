@@ -23,19 +23,19 @@ finding**: say so, do not reconcile it silently.
 ## 3. Current state
 
 ```
-REVISION:   T-5 done at 31700b1, 2026-12-09
-SUITE:      31 passed, 0 failed, 0 skipped (tracked floor 31)
-GATES:      19 of 25 passed, 6 unconfigured, the T-5 break caught. See SPEC §5 for the command.
+REVISION:   T-6 done at 4c9604f, 2026-12-09
+SUITE:      36 passed, 0 failed, 0 skipped (tracked floor 36)
+GATES:      19 of 25 passed, 6 unconfigured, all 5 T-6 breaks caught. See SPEC §5 for the command.
 CREW:       Codex builds and self-reviews. Record the review in the crew log.
-NEXT:       T-6 (jobs and shared sugar). Brief docs/briefs/T-6.md.
-NOT DONE:   T-6 and the later rows in the plan. No page loop or browser storage yet.
+NEXT:       T-7 (buildings). Brief docs/briefs/T-7.md.
+NOT DONE:   T-7 and the later rows in the plan. No page loop or browser storage yet.
 ```
 
 ## 4. Next action
 
 ```
-T-6: wire job rates and a common sugar share into the existing tick, using the T-5 growth request.
-Treat the guard target separately from committed workers. Keep the v1 fixture and cover new job fields in the save codec.
+T-7: use the shared price helper and stage every resource debit before applying a multi-resource purchase.
+Assert that Buy Max leaves the same balance as repeated buys. Extend the save codec for building state and keep its older fixtures.
 Safety: keep the existing tests and floor protection. Every configured gate must reach a verdict.
 ```
 
