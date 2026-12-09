@@ -23,19 +23,19 @@ finding**: say so, do not reconcile it silently.
 ## 3. Current state
 
 ```
-REVISION:   T-10 done at f2d2341, 2026-12-09
-SUITE:      53 passed, 0 failed, 0 skipped (tracked floor 53)
-GATES:      19 of 25 passed, 6 unconfigured, all 7 T-10 breaks caught. See SPEC §5 for the command.
+REVISION:   T-37 done at bc80aa5, 2026-12-09
+SUITE:      57 passed, 0 failed, 0 skipped (tracked floor 57)
+GATES:      19 of 25 passed, 6 unconfigured, all 4 T-37 breaks caught. See SPEC §5 for the command.
 CREW:       Codex builds and self-reviews. Record the review in the crew log.
-NEXT:       T-37 (jar scene). Write its brief before coding.
-NOT DONE:   T-37 and the later rows. Active browser play and manual save transfer work. Autosave and away progress are pending.
+NEXT:       T-35 (save safety). Write its brief before coding.
+NOT DONE:   T-35 and the later rows. Active browser play, the animated jar and manual save transfer work.
 ```
 
 ## 4. Next action
 
 ```
-T-37: extend the canvas painter with palette-indexed sprites, motion and draw caps while keeping the core clock independent.
-Test reduced motion, hidden tabs and the no-canvas fallback. Leave the Great Rising animation to the task that owns baking art.
+T-35: require an exclusive browser writer before stepping or autosaving a persisted game.
+Test two tabs, blocked storage, failed imports and counter protection. Leave away progress to T-13.
 Safety: keep the existing tests and floor protection. Every configured gate must reach a verdict.
 ```
 
