@@ -23,19 +23,19 @@ finding**: say so, do not reconcile it silently.
 ## 3. Current state
 
 ```
-REVISION:   T-35 done at 866c7e1, 2026-12-09
-SUITE:      63 passed, 0 failed, 0 skipped (tracked floor 63)
-GATES:      19 of 25 passed, 6 unconfigured, all 6 T-35 breaks caught. See SPEC §5 for the command.
+REVISION:   T-11 done at de9a2cc, 2026-12-09
+SUITE:      72 passed, 0 failed, 0 skipped (tracked floor 72)
+GATES:      19 of 25 passed, 6 unconfigured, all 9 T-11 breaks caught. See SPEC §5 for the command.
 CREW:       Codex builds and self-reviews. Record the review in the crew log.
-NEXT:       T-11 (Fridge combat). Write its brief before coding.
-NOT DONE:   T-11 and later rows. Away progress is T-13.
+NEXT:       T-12 (Crock rewards and shelf milestones). Write its brief before coding.
+NOT DONE:   T-12 and later rows. The full Fridge controls are T-14.
 ```
 
 ## 4. Next action
 
 ```
-T-11: build Fridge combat with deterministic squads, losses and rewards.
-Test guard counts, damage, retreat, bounded rewards and the terminal shelf. Crock drops belong to T-12.
+T-12: bank Mother from Crocks and unlock milestones from cleared shelves.
+Keep actual Monarch strain drops with T-19 as agreed in the audit.
 Safety: keep the existing tests and floor protection. Every configured gate must reach a verdict.
 ```
 
