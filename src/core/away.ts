@@ -22,7 +22,7 @@ export function awayCapSeconds(coldPatience: number): number {
 }
 
 /** Advance to a wall-clock observation and return the payout for a gap of at least one minute. */
-export function observeTime(state: GameState, nowMs: number, coldPatience = 0): AwaySummary | null {
+export function observeTime(state: GameState, nowMs: number, coldPatience = state.permanent.heritage["Cold Patience"]): AwaySummary | null {
   if (!Number.isSafeInteger(nowMs) || nowMs < 0) throw new RangeError("Invalid wall-clock timestamp");
   if (nowMs <= state.lastSeenMs) return null;
   if (state.lastSeenMs === 0) {
@@ -50,6 +50,7 @@ export function observeTime(state: GameState, nowMs: number, coldPatience = 0): 
   }
   const flavor = countedSeconds / SECONDS_PER_MINUTE * researchMultiplier(state, "Cold Proof");
   state.flavor = Math.min(VALUE_CAP, startingFlavor + flavor);
+  state.permanent.hasReturnedFromAway = true;
   state.lastSeenMs = nowMs;
   return {
     countedSeconds,

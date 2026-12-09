@@ -30,6 +30,7 @@ test("bake: needs shelf 10 cleared", () => {
 test("bake: keeps the permanent and resets the rest", () => {
   const state = ready();
   state.permanent = {
+    ...state.permanent,
     mother: 91, bakes: 2, bakedDoctrines: ["The Acid Creed"],
     loaves: [{ id: 2, kind: "Boule", size: 14, motherClaimed: 52 }],
   };
@@ -66,7 +67,7 @@ test("bake: keeps the permanent and resets the rest", () => {
   expect(next).toEqual({
     ...newGame(778), saveCounter: 12, lastSeenMs: 60_000, feedTimes: [59_999], bestShelf: 20,
     revealed: ["Jar", "Settings", "Trials", "Strains", "Chronicle", "Crumb Shots", "Heritage", "Bakery"],
-    permanent: { mother: 124, bakes: 3, loaves: [before.permanent.loaves[0], loaf], bakedDoctrines: ["The Acid Creed", "Glass Philosophy"] },
+    permanent: { ...before.permanent, mother: 124, bakes: 3, loaves: [before.permanent.loaves[0], loaf], bakedDoctrines: ["The Acid Creed", "Glass Philosophy"] },
   });
   expect(deserialise(serialise(next))).toEqual({ ok: true, state: next });
   expect(bake(next)).toBeNull();

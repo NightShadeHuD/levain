@@ -1,6 +1,7 @@
-import { BAKE_FLAVOR_CAP, BAKERY_RACK_LIMIT, LOAF_REFUND_FACTOR, VALUE_CAP, type Tab } from "./data";
+import { BAKE_FLAVOR_CAP, BAKERY_RACK_LIMIT, LOAF_REFUND_FACTOR, STARTING_CELLS, VALUE_CAP, type ResearchName, type Tab } from "./data";
 import { clearedShelf, mayBake } from "./fridge";
-import { recordBakeReveal, recordShelfMilestone, revealTab } from "./reveal";
+import { heritageBonus, retainedResearch } from "./heritage";
+import { recordBakeReveal, recordShelfMilestone, revealTab, updateReveal } from "./reveal";
 import { assertPlayableState, newGame, type GameState, type Loaf } from "./state";
 
 const lastingTabs: readonly Tab[] = ["Heritage", "Trials", "Strains", "Bakery", "Chronicle", "Crumb Shots"];
@@ -24,10 +25,11 @@ export interface BakeResult {
   sale: { loaf: Loaf; refund: number } | null;
 }
 
-export function bake(state: GameState): BakeResult | null {
+export function bake(state: GameState, memory: readonly ResearchName[] = []): BakeResult | null {
   assertPlayableState(state);
   const loaf = quoteBake(state);
-  if (!loaf) return null;
+  const retained = retainedResearch(state, memory);
+  if (!loaf || retained === null) return null;
 
   const rack = [...state.permanent.loaves.map(saved => ({ ...saved })), loaf];
   let sale: BakeResult["sale"] = null;
@@ -38,14 +40,19 @@ export function bake(state: GameState): BakeResult | null {
   }
   const bakedDoctrines = new Set(state.permanent.bakedDoctrines);
   if (state.doctrine) bakedDoctrines.add(state.doctrine);
+  const nextCells = STARTING_CELLS + heritageBonus(state, "Head Start");
   const next: GameState = {
     ...newGame(state.rng.state),
     saveCounter: state.saveCounter,
     lastSeenMs: state.lastSeenMs,
     feedTimes: [...state.feedTimes],
     bestShelf: state.bestShelf,
+    cells: nextCells,
+    housing: nextCells,
+    research: retained,
     permanent: {
       ...state.permanent,
+      heritage: { ...state.permanent.heritage },
       mother: Math.min(VALUE_CAP, state.permanent.mother + loaf.motherClaimed + (sale?.refund ?? 0)),
       bakes: loaf.id,
       loaves: rack,
@@ -57,5 +64,6 @@ export function bake(state: GameState): BakeResult | null {
   }
   recordShelfMilestone(next, 0);
   recordBakeReveal(next);
+  updateReveal(next);
   return { next, loaf, sale };
 }

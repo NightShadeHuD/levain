@@ -1,9 +1,9 @@
-import { BAKE_ELIGIBLE_SHELF, BAKERY_RACK_LIMIT, BUILDING_NAMES, DEFAULT_HYDRATION, DOCTRINE_FINISH_TICK, DOCTRINE_NAMES, FEED_MAX_PER_SECOND, FEED_WINDOW_MS, FRIDGE_RESEARCH, GEAR_NAMES, JOB_REQUIREMENTS, LOAF_KINDS, MAX_FRIDGE_SHELF, MAX_RNG_STATE, MOLD_BASE_HP, MOTHER_FIRST_SHELF, RESEARCH, RESOURCE_NAMES, SAVE_MAX_BYTES, SAVE_VERSION, STARTING_TABS, TABS, VALUE_CAP, WORKER_JOBS, type Doctrine, type ResearchName, type Tab } from "./data";
+import { BAKE_ELIGIBLE_SHELF, BAKERY_RACK_LIMIT, BUILDING_NAMES, DEFAULT_HYDRATION, DOCTRINE_FINISH_TICK, DOCTRINE_NAMES, FEED_MAX_PER_SECOND, FEED_WINDOW_MS, FRIDGE_RESEARCH, GEAR_NAMES, HERITAGE, HERITAGE_NAMES, JOB_REQUIREMENTS, LOAF_KINDS, MAX_FRIDGE_SHELF, MAX_RNG_STATE, MOLD_BASE_HP, MOTHER_FIRST_SHELF, RESEARCH, RESOURCE_NAMES, SAVE_MAX_BYTES, SAVE_VERSION, STARTING_TABS, TABS, VALUE_CAP, WORKER_JOBS, type Doctrine, type ResearchName, type Tab } from "./data";
 import { settleDoctrine } from "./doctrine";
 import { clearedShelf, crockMother, moldStats } from "./fridge";
 import { hasResearch, treatisesUnlocked } from "./research";
 import { recordShelfMilestone, updateReveal } from "./reveal";
-import { assertPlayableState, emptyBuildings, emptyJobs, newFridge, newPermanentProgress, workerCount, type FridgeState, type GameState, type GuardStats, type PermanentProgress } from "./state";
+import { assertPlayableState, emptyBuildings, emptyHeritage, emptyJobs, newFridge, workerCount, type FridgeState, type GameState, type GuardStats, type PermanentProgress } from "./state";
 
 type Fields = Record<string, unknown>;
 type LoadResult = { ok: true; state: GameState } | { ok: false; problem: string };
@@ -21,6 +21,8 @@ const V8_SAVE_FIELDS = [...V7_SAVE_FIELDS, "bestShelf"];
 const V9_SAVE_FIELDS = [...V8_SAVE_FIELDS, "doctrine", "devotionBursts"];
 const V10_SAVE_FIELDS = [...V9_SAVE_FIELDS, "flavor"];
 const SAVE_FIELDS = [...V10_SAVE_FIELDS, "permanent"];
+const V11_PERMANENT_FIELDS = ["mother", "bakes", "loaves", "bakedDoctrines"];
+const PERMANENT_FIELDS = [...V11_PERMANENT_FIELDS, "heritage", "hasReturnedFromAway", "discoveredStrain"];
 const V7_FRIDGE_FIELDS = ["shelf", "jar", "moldHp", "squad", "restTicks", "losses", "lastLoss", "overrideUsed", "gear"];
 const MIGRATIONS = new Map<number, Migration>([
   [1, old => {
@@ -70,7 +72,14 @@ const MIGRATIONS = new Map<number, Migration>([
   }],
   [10, old => {
     checkFields(old, "", V10_SAVE_FIELDS);
-    return { ...old, version: 11, permanent: newPermanentProgress() };
+    return { ...old, version: 11, permanent: { mother: 0, bakes: 0, loaves: [], bakedDoctrines: [] } };
+  }],
+  [11, old => {
+    checkFields(old, "", SAVE_FIELDS);
+    const permanent = object(old.permanent, "permanent");
+    checkFields(permanent, "permanent.", V11_PERMANENT_FIELDS);
+    const hasReturnedFromAway = amount(old.flavor, "flavor") > 0;
+    return { ...old, version: 12, permanent: { ...permanent, heritage: emptyHeritage(), hasReturnedFromAway, discoveredStrain: false } };
   }],
 ]);
 const TALLY_FIELDS = ["devotion", "thought", "valour"];
@@ -201,7 +210,7 @@ function readDoctrine(raw: unknown): Doctrine | null {
 
 function readPermanent(value: unknown): PermanentProgress {
   const fields = object(value, "permanent");
-  checkFields(fields, "permanent.", ["mother", "bakes", "loaves", "bakedDoctrines"]);
+  checkFields(fields, "permanent.", PERMANENT_FIELDS);
   const mother = amount(fields.mother, "permanent.mother");
   const bakes = counter(fields.bakes, "permanent.bakes");
   if (!Array.isArray(fields.loaves) || fields.loaves.length > Math.min(BAKERY_RACK_LIMIT, bakes)) {
@@ -229,7 +238,19 @@ function readPermanent(value: unknown): PermanentProgress {
     if (!doctrine || doctrines.has(doctrine)) throw new RangeError("Invalid baked doctrines");
     doctrines.add(doctrine);
   }
-  return { mother, bakes, loaves, bakedDoctrines: [...doctrines] };
+  const heritage = emptyHeritage();
+  const levels = object(fields.heritage, "heritage");
+  checkFields(levels, "heritage.", HERITAGE_NAMES);
+  for (const name of HERITAGE_NAMES) {
+    const level = counter(levels[name], `heritage.${name}`);
+    if (level > (HERITAGE[name].max ?? Number.MAX_SAFE_INTEGER)) throw new RangeError(`${name} exceeds its level limit`);
+    heritage[name] = level;
+  }
+  const { hasReturnedFromAway, discoveredStrain } = fields;
+  if (typeof hasReturnedFromAway !== "boolean" || typeof discoveredStrain !== "boolean") {
+    throw new TypeError("Invalid Heritage milestone flags");
+  }
+  return { mother, bakes, loaves, bakedDoctrines: [...doctrines], heritage, hasReturnedFromAway, discoveredStrain };
 }
 
 function readState(root: Fields, originalVersion = SAVE_VERSION): GameState {

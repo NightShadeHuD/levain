@@ -191,14 +191,15 @@ test("save: version 10 keeps a bake-ready batch and starts an empty rack", () =>
   const v10 = readFileSync(new URL("./fixtures/save-v10.json", import.meta.url), "utf8");
   const migrated = deserialise(v10);
   if (!migrated.ok) throw new Error(migrated.problem);
-  expect(migrated.state).toEqual({ ...JSON.parse(v10), version: SAVE_VERSION, permanent: newPermanentProgress() });
+  expect(migrated.state).toEqual({ ...JSON.parse(v10), version: SAVE_VERSION,
+    permanent: { ...newPermanentProgress(), hasReturnedFromAway: true } });
   expect(deserialise(serialise(migrated.state))).toEqual(migrated);
 });
 
 test("save: invalid lasting bake progress is refused", () => {
   const state = newGame(1);
   const loaf = { id: 1, kind: "Boule", size: 10, motherClaimed: 30 };
-  const permanent = { mother: 100, bakes: 2, loaves: [loaf], bakedDoctrines: [] };
+  const permanent = { ...newPermanentProgress(), mother: 100, bakes: 2, loaves: [loaf], bakedDoctrines: [] };
   const cases = [
     [{ ...permanent, loaves: [loaf, loaf] }, /loaf ID order/],
     [{ ...permanent, loaves: [{ ...loaf, kind: "Baguette" }] }, /Unknown loaf kind/],
@@ -209,6 +210,19 @@ test("save: invalid lasting bake progress is refused", () => {
     expect(deserialise(JSON.stringify({ ...state, permanent: invalid })))
       .toMatchObject({ ok: false, problem: expect.stringMatching(problem) });
   }
+});
+
+test("save: version 11 adds Heritage without changing the loaf or Mother", () => {
+  const v11 = readFileSync(new URL("./fixtures/save-v11.json", import.meta.url), "utf8");
+  const migrated = deserialise(v11);
+  if (!migrated.ok) throw new Error(migrated.problem);
+  const previous = JSON.parse(v11);
+  expect(migrated.state).toEqual({ ...previous, version: SAVE_VERSION,
+    permanent: { ...newPermanentProgress(), ...previous.permanent, hasReturnedFromAway: true } });
+  migrated.state.permanent.heritage.Memory = 2;
+  expect(deserialise(serialise(migrated.state))).toEqual(migrated);
+  migrated.state.permanent.heritage.Memory = 11;
+  expect(deserialise(JSON.stringify(migrated.state))).toEqual({ ok: false, problem: "Memory exceeds its level limit" });
 });
 
 test("save: a newer version is refused", () => {

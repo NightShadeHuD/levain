@@ -1,5 +1,6 @@
 import { AUTOLYSE_MULTIPLIER, AUTOLYSE_RESEARCH, DISCARD_PERCENTS, FEED_FLOUR, FEED_MAX_PER_SECOND, FEED_WINDOW_MS, HYDRATION_SCALE, MAX_HYDRATION, MIN_HYDRATION, PERCENT_SCALE, VALUE_CAP } from "./data";
 import { doctrineFactor } from "./doctrine";
+import { heritageBonus } from "./heritage";
 import { idleCells } from "./jobs";
 import { assertPlayableState, type GameState } from "./state";
 import { hasResearch } from "./research";
@@ -16,7 +17,8 @@ export function feed(state: GameState, nowMilliseconds: number): boolean {
   if (recent.length >= FEED_MAX_PER_SECOND) return false;
 
   const added = hasResearch(state, AUTOLYSE_RESEARCH) ? FEED_FLOUR * AUTOLYSE_MULTIPLIER : FEED_FLOUR;
-  const flour = Math.min(state.flourCap, state.resources.flour + added * doctrineFactor(state, "feed") * doctrineFactor(state, "flour"));
+  const flour = Math.min(state.flourCap, state.resources.flour + added * doctrineFactor(state, "feed")
+    * doctrineFactor(state, "flour") * (1 + heritageBonus(state, "Appetite")));
   if (flour === state.resources.flour) return false;
 
   if (recent.length === 0) state.devotionBursts += 1;

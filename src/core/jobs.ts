@@ -6,6 +6,7 @@ import {
 } from "./data";
 import { applyGrowth, requestGrowth } from "./growth";
 import { doctrineFactor } from "./doctrine";
+import { heritageBonus } from "./heritage";
 import { hasResearch, researchMultiplier, treatiseMultiplier } from "./research";
 import { recordFlour, recordMurmurs } from "./reveal";
 import { assertPlayableState, committedGuards, workerCount, type GameState } from "./state";
@@ -43,7 +44,7 @@ export function fitJobs(state: GameState): void {
 
 function shareSugar(state: GameState, warmth: number, outputBonus: number): void {
   const { jobs, resources } = state;
-  const growth = requestGrowth(state, idleCells(state), state.hydration * doctrineFactor(state, "growth"));
+  const growth = requestGrowth(state, idleCells(state), state.hydration * doctrineFactor(state, "growth") * (1 + heritageBonus(state, "Vigor")));
   const fermenterInput = Math.min(VALUE_CAP, jobs.fermenter * FERMENTER_SUGAR_PER_SECOND * STEP_SECONDS * warmth);
   const sourerInput = Math.min(VALUE_CAP, jobs.sourer * SOURER_SUGAR_PER_SECOND * STEP_SECONDS * warmth);
   const total = growth.sugar + fermenterInput + sourerInput;
@@ -65,9 +66,11 @@ export function runJobsTick(state: GameState): void {
   const outputBonus = Math.min(VALUE_CAP, treatiseMultiplier(state) * doctrineFactor(state, "jobs"));
   const mill = 1 + state.buildings["Bran Mill"] * BUILDINGS["Bran Mill"].effect.value;
   const archive = 1 + state.buildings.Archive * BUILDINGS.Archive.effect.value;
-  resources.flour = Math.min(VALUE_CAP, resources.flour + jobs.miller * MILLER_FLOUR_PER_SECOND * STEP_SECONDS * warmth * mill * outputBonus * doctrineFactor(state, "flour"));
+  resources.flour = Math.min(VALUE_CAP, resources.flour + jobs.miller * MILLER_FLOUR_PER_SECOND * STEP_SECONDS
+    * warmth * mill * outputBonus * doctrineFactor(state, "flour") * (1 + heritageBonus(state, "Appetite")));
   recordFlour(state, Math.min(resources.flour, state.flourCap));
-  const murmurs = Math.min(VALUE_CAP, jobs.ponderer * PONDERER_MURMURS_PER_SECOND * STEP_SECONDS * warmth * archive * outputBonus * doctrineFactor(state, "murmurs"));
+  const murmurs = Math.min(VALUE_CAP, jobs.ponderer * PONDERER_MURMURS_PER_SECOND * STEP_SECONDS
+    * warmth * archive * outputBonus * doctrineFactor(state, "murmurs") * (1 + heritageBonus(state, "Insight")));
   resources.murmurs = Math.min(VALUE_CAP, resources.murmurs + murmurs);
   recordMurmurs(state, murmurs);
   state.tallies.thought = Math.min(VALUE_CAP, state.tallies.thought + murmurs / MURMURS_PER_THOUGHT);

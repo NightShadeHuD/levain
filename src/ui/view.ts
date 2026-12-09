@@ -1,8 +1,8 @@
 import { discard, feed, setHydration } from "../core/actions";
 import { observeTime, type AwaySummary } from "../core/away";
 import { bake, quoteBake } from "../core/bake";
-import { buy, buyMax } from "../core/buildings";
-import { canAfford, costOf } from "../core/cost";
+import { buildingPrices, buy, buyMax } from "../core/buildings";
+import { canAfford } from "../core/cost";
 import {
   BAKE_ELIGIBLE_SHELF, BUILDINGS, BUILDING_NAMES, DISCARD_PERCENTS, DOCTRINE_PREVIEW_TICK, GEAR_NAMES, HYDRATION_SCALE, JOB_REQUIREMENTS, MAX_HYDRATION, MIN_HYDRATION,
   MORALE_STRENGTH_FACTOR, PERCENT_SCALE, RESEARCH, RESEARCH_NAMES, RESOURCE_NAMES, SAVE_MAX_BYTES, SECONDS_PER_MINUTE,
@@ -331,7 +331,7 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
       });
       watch(() => {
         const owned = state.buildings[name];
-        const prices = building.costs.map(({ resource, base }) => ({ resource, price: costOf(base, building.factor, owned) }));
+        const prices = buildingPrices(state, name);
         quote.textContent = `${text.owned(String(owned))}. ${prices.map(({ resource, price }) => priceText(price, resource)).join(" + ")}`;
         quote.title = prices.map(({ resource, price }) => `${price ?? text.outOfReach} ${resourceLabels[resource]}`).join(" + ");
         single.disabled = max.disabled = !prices.every(({ resource, price }) => canAfford(state.resources[resource], price));

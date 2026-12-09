@@ -321,7 +321,8 @@ Bought with Mother. Level `n` costs `base × 1.35^n`.
 | Lineage | 200 | +1 keepsake slot (at most 3) | after the first strain |
 
 **Memory you choose:** the bake screen lists the batch's research; the player ticks up to Memory's level.
-Research whose prerequisite is not kept cannot be kept.
+The next batch keeps exactly that selection in research table order. A selection must include every
+prerequisite of each item. An incomplete selection leaves the current batch open.
 
 ## 7 Heirloom strains
 

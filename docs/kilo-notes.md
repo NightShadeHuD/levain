@@ -295,3 +295,16 @@ The first gate found that browser tests could click hidden controls. The confirm
 19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
   6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
 ```
+
+### 2026-12-09 T-16: add Heritage and validate Memory
+
+The Heritage table defines the price growth, lasting effects and milestone gates. Thrift uses the same quotes in the building panel and in purchases. Memory rejects incomplete prerequisite sets before a bake and keeps the chosen research in table order. Head Start increases both cells and housing in the next batch.
+
+Save version 12 preserves purchases and the first time-away milestone. Earlier saves can recover that milestone from unspent Flavor. Recovering a past return after its Flavor was spent would require history those saves lack. The Heritage purchase page and Memory picker are T-18.
+
+`SUITE_TIMEOUT=15 PLANTED_SECONDS=full bash tests/gates.sh --breaks-from docs/briefs/T-16.md` reported `115 tests, 115 executed, 0 failed, 0 skipped` and caught all six T-16 mutations.
+
+```text
+19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
+  6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
+```

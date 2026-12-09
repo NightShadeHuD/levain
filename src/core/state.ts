@@ -1,8 +1,8 @@
 import {
-  BUILDING_NAMES, DEFAULT_HYDRATION, DOCTRINE_NAMES, FEED_MAX_PER_SECOND, GEAR_NAMES, HYDRATION_SCALE, JARS_PER_SHELF,
+  BUILDING_NAMES, DEFAULT_HYDRATION, DOCTRINE_NAMES, FEED_MAX_PER_SECOND, GEAR_NAMES, HERITAGE_NAMES, HYDRATION_SCALE, JARS_PER_SHELF,
   MAX_FRIDGE_SHELF, MAX_HYDRATION, MIN_HYDRATION, MOLD_BASE_HP, MORALE_LOSSES, RESOURCE_NAMES,
   SAVE_VERSION, SQUAD_REST_TICKS, STARTING_CELLS, STARTING_FLOUR_CAP, STARTING_TABS, STEP_MICROS,
-  VALUE_CAP, WORKER_JOBS, type BuildingName, type Doctrine, type Gear, type LoafKind, type Tab, type WorkerJob,
+  VALUE_CAP, WORKER_JOBS, type BuildingName, type Doctrine, type Gear, type HeritageName, type LoafKind, type Tab, type WorkerJob,
 } from "./data";
 import { makeRng, type Rng } from "./rng";
 
@@ -35,6 +35,9 @@ export interface PermanentProgress {
   bakes: number;
   loaves: Loaf[];
   bakedDoctrines: Doctrine[];
+  heritage: Record<HeritageName, number>;
+  hasReturnedFromAway: boolean;
+  discoveredStrain: boolean;
 }
 
 export interface GameState {
@@ -91,8 +94,13 @@ export function newFridge(): FridgeState {
   };
 }
 
+export function emptyHeritage(): PermanentProgress["heritage"] {
+  return Object.fromEntries(HERITAGE_NAMES.map(name => [name, 0])) as PermanentProgress["heritage"];
+}
+
 export function newPermanentProgress(): PermanentProgress {
-  return { mother: 0, bakes: 0, loaves: [], bakedDoctrines: [] };
+  return { mother: 0, bakes: 0, loaves: [], bakedDoctrines: [], heritage: emptyHeritage(),
+    hasReturnedFromAway: false, discoveredStrain: false };
 }
 
 export function newGame(seed: number): GameState {

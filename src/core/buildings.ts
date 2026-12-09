@@ -1,7 +1,14 @@
 import { canAfford, costOf } from "./cost";
 import { BUILDINGS, VALUE_CAP, type BuildingDefinition, type BuildingName } from "./data";
+import { thriftDiscount } from "./heritage";
 import { hasResearch, researchMultiplier } from "./research";
 import { assertPlayableState, type GameState } from "./state";
+
+export function buildingPrices(state: GameState, name: BuildingName) {
+  const building = BUILDINGS[name];
+  const discount = thriftDiscount(state);
+  return building.costs.map(({ resource, base }) => ({ resource, price: costOf(base * discount, building.factor, state.buildings[name]) }));
+}
 
 function purchase(state: GameState, name: BuildingName, limit: number): number {
   assertPlayableState(state);
@@ -12,8 +19,7 @@ function purchase(state: GameState, name: BuildingName, limit: number): number {
   let bought = 0;
   while (bought !== limit && state.buildings[name] < Number.MAX_SAFE_INTEGER) {
     const resources = { ...state.resources };
-    for (const { resource, base } of building.costs) {
-      const price = costOf(base, building.factor, state.buildings[name]);
+    for (const { resource, price } of buildingPrices(state, name)) {
       if (price === null || !canAfford(resources[resource], price)) return bought;
       resources[resource] -= price;
     }

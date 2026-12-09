@@ -8,7 +8,7 @@ export const SCIENTIFIC_START_EXPONENT = 3;
 export const VALUE_CAP = 1e300;
 export const MIN_GROWING_PRICE_FACTOR = 1.1;
 
-export const SAVE_VERSION = 11;
+export const SAVE_VERSION = 12;
 export const SAVE_MAX_BYTES = 512 * 1024;
 export const MAX_RNG_STATE = 0xffff_ffff;
 export const RESOURCE_NAMES = ["flour", "sugar", "rise", "tang", "murmurs", "crackers"] as const;
@@ -102,6 +102,32 @@ export const BAKERY_RACK_LIMIT = 300;
 export const LOAF_REFUND_FACTOR = 0.1;
 export const LOAF_KINDS = ["Boule", "Pumpernickel", "Pretzel", "Focaccia", "Miche", "Hardtack", "Blue Loaf"] as const;
 export type LoafKind = typeof LOAF_KINDS[number];
+export const HERITAGE_COST_FACTOR = 1.35;
+
+interface HeritageDefinition {
+  base: number;
+  effect: number;
+  max?: number;
+  requires?: { bakes?: number; shelf?: number; away?: true; strain?: true };
+}
+
+const heritage = {
+  Vigor: { base: 5, effect: 0.1 },
+  Appetite: { base: 5, effect: 0.1 },
+  Insight: { base: 5, effect: 0.1 },
+  Acidity: { base: 8, effect: 0.1 },
+  Crust: { base: 8, effect: 0.1 },
+  Memory: { base: 15, effect: 1, max: 10, requires: { bakes: 1 } },
+  Thrift: { base: 20, effect: 0.97, max: 20, requires: { bakes: 2 } },
+  "Cold Patience": { base: 30, effect: COLD_PATIENCE_AWAY_SECONDS,
+    max: (MAX_AWAY_SECONDS - BASE_AWAY_SECONDS) / COLD_PATIENCE_AWAY_SECONDS, requires: { away: true } },
+  Sharing: { base: 40, effect: 0.05, requires: { shelf: 20 } },
+  "Head Start": { base: 25, effect: 10, max: 10, requires: { bakes: 5 } },
+  Lineage: { base: 200, effect: 1, max: 3, requires: { strain: true } },
+} satisfies Record<string, HeritageDefinition>;
+export type HeritageName = keyof typeof heritage;
+export const HERITAGE: Record<HeritageName, HeritageDefinition> = heritage;
+export const HERITAGE_NAMES = Object.keys(HERITAGE) as HeritageName[];
 export const TRIAL_OPEN_SHELF = {
   Rye: 15, Salt: 20, "Hot Kitchen": 25, "Whole Grain": 25, Neglect: 30, Contamination: 40,
 } as const;
