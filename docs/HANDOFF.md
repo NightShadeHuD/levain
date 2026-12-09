@@ -23,19 +23,19 @@ finding**: say so, do not reconcile it silently.
 ## 3. Current state
 
 ```
-REVISION:   T-9 done at 89cfb40, 2026-12-09
-SUITE:      46 passed, 0 failed, 0 skipped (tracked floor 46)
-GATES:      19 of 25 passed, 6 unconfigured, the T-9 break caught. See SPEC §5 for the command.
+REVISION:   T-10 done at f2d2341, 2026-12-09
+SUITE:      53 passed, 0 failed, 0 skipped (tracked floor 53)
+GATES:      19 of 25 passed, 6 unconfigured, all 7 T-10 breaks caught. See SPEC §5 for the command.
 CREW:       Codex builds and self-reviews. Record the review in the crew log.
-NEXT:       T-10 (first playable browser page). Write its brief before coding.
-NOT DONE:   T-10 and the later rows in the plan. The core has production and purchases. The page is still a placeholder.
+NEXT:       T-37 (jar scene). Write its brief before coding.
+NOT DONE:   T-37 and the later rows. Active browser play and manual save transfer work. Autosave and away progress are pending.
 ```
 
 ## 4. Next action
 
 ```
-T-10: hook feeding, assignment and purchases into the real browser page and fixed clock.
-Keep automatic saving with the single-writer protections so the page never enables an unsafe writer.
+T-37: extend the canvas painter with palette-indexed sprites, motion and draw caps while keeping the core clock independent.
+Test reduced motion, hidden tabs and the no-canvas fallback. Leave the Great Rising animation to the task that owns baking art.
 Safety: keep the existing tests and floor protection. Every configured gate must reach a verdict.
 ```
 
