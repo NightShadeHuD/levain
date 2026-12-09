@@ -1,0 +1,61 @@
+import { BAKE_FLAVOR_CAP, BAKERY_RACK_LIMIT, LOAF_REFUND_FACTOR, VALUE_CAP, type Tab } from "./data";
+import { clearedShelf, mayBake } from "./fridge";
+import { recordBakeReveal, recordShelfMilestone, revealTab } from "./reveal";
+import { assertPlayableState, newGame, type GameState, type Loaf } from "./state";
+
+const lastingTabs: readonly Tab[] = ["Heritage", "Trials", "Strains", "Bakery", "Chronicle", "Crumb Shots"];
+
+export function quoteBake(state: GameState): Loaf | null {
+  if (!mayBake(state)) return null;
+  const id = state.permanent.bakes + 1;
+  if (!Number.isSafeInteger(id)) return null;
+  const flavor = Math.min(state.flavor, BAKE_FLAVOR_CAP) / BAKE_FLAVOR_CAP;
+  return {
+    id,
+    kind: "Boule",
+    size: clearedShelf(state.fridge),
+    motherClaimed: Math.min(VALUE_CAP, state.fridge.bankedMother * (1 + flavor)),
+  };
+}
+
+export interface BakeResult {
+  next: GameState;
+  loaf: Loaf;
+  sale: { loaf: Loaf; refund: number } | null;
+}
+
+export function bake(state: GameState): BakeResult | null {
+  assertPlayableState(state);
+  const loaf = quoteBake(state);
+  if (!loaf) return null;
+
+  const rack = [...state.permanent.loaves.map(saved => ({ ...saved })), loaf];
+  let sale: BakeResult["sale"] = null;
+  if (rack.length > BAKERY_RACK_LIMIT) {
+    const smallest = rack.reduce((smallest, loaf) => loaf.size < smallest.size ? loaf : smallest);
+    rack.splice(rack.indexOf(smallest), 1);
+    sale = { loaf: smallest, refund: smallest.motherClaimed * LOAF_REFUND_FACTOR };
+  }
+  const bakedDoctrines = new Set(state.permanent.bakedDoctrines);
+  if (state.doctrine) bakedDoctrines.add(state.doctrine);
+  const next: GameState = {
+    ...newGame(state.rng.state),
+    saveCounter: state.saveCounter,
+    lastSeenMs: state.lastSeenMs,
+    feedTimes: [...state.feedTimes],
+    bestShelf: state.bestShelf,
+    permanent: {
+      ...state.permanent,
+      mother: Math.min(VALUE_CAP, state.permanent.mother + loaf.motherClaimed + (sale?.refund ?? 0)),
+      bakes: loaf.id,
+      loaves: rack,
+      bakedDoctrines: [...bakedDoctrines],
+    },
+  };
+  for (const tab of lastingTabs) {
+    if (state.revealed.includes(tab)) revealTab(next, tab);
+  }
+  recordShelfMilestone(next, 0);
+  recordBakeReveal(next);
+  return { next, loaf, sale };
+}

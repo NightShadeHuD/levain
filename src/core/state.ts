@@ -2,7 +2,7 @@ import {
   BUILDING_NAMES, DEFAULT_HYDRATION, DOCTRINE_NAMES, FEED_MAX_PER_SECOND, GEAR_NAMES, HYDRATION_SCALE, JARS_PER_SHELF,
   MAX_FRIDGE_SHELF, MAX_HYDRATION, MIN_HYDRATION, MOLD_BASE_HP, MORALE_LOSSES, RESOURCE_NAMES,
   SAVE_VERSION, SQUAD_REST_TICKS, STARTING_CELLS, STARTING_FLOUR_CAP, STARTING_TABS, STEP_MICROS,
-  VALUE_CAP, WORKER_JOBS, type BuildingName, type Doctrine, type Gear, type Tab, type WorkerJob,
+  VALUE_CAP, WORKER_JOBS, type BuildingName, type Doctrine, type Gear, type LoafKind, type Tab, type WorkerJob,
 } from "./data";
 import { makeRng, type Rng } from "./rng";
 
@@ -23,6 +23,20 @@ export interface FridgeState {
   gear: Record<Gear, number>;
 }
 
+export interface Loaf {
+  id: number;
+  kind: LoafKind;
+  size: number;
+  motherClaimed: number;
+}
+
+export interface PermanentProgress {
+  mother: number;
+  bakes: number;
+  loaves: Loaf[];
+  bakedDoctrines: Doctrine[];
+}
+
 export interface GameState {
   version: number;
   saveCounter: number;
@@ -40,6 +54,7 @@ export interface GameState {
   guardTarget: number;
   fridge: FridgeState;
   bestShelf: number;
+  permanent: PermanentProgress;
   buildings: Record<BuildingName, number>;
   hydration: number;
   treatises: number;
@@ -76,6 +91,10 @@ export function newFridge(): FridgeState {
   };
 }
 
+export function newPermanentProgress(): PermanentProgress {
+  return { mother: 0, bakes: 0, loaves: [], bakedDoctrines: [] };
+}
+
 export function newGame(seed: number): GameState {
   if (!Number.isSafeInteger(seed)) throw new RangeError("Seed must be a safe integer");
   return {
@@ -95,6 +114,7 @@ export function newGame(seed: number): GameState {
     guardTarget: 0,
     fridge: newFridge(),
     bestShelf: 0,
+    permanent: newPermanentProgress(),
     buildings: emptyBuildings(),
     hydration: DEFAULT_HYDRATION,
     treatises: 0,
@@ -162,6 +182,8 @@ export function assertPlayableState(state: GameState): void {
   assertAmount(state.housing, "housing");
   assertAmount(state.flourCap, "flourCap");
   assertAmount(state.flavor, "flavor");
+  assertAmount(state.permanent.mother, "permanent.mother");
+  if (!Number.isSafeInteger(state.permanent.bakes) || state.permanent.bakes < 0) throw new RangeError("Invalid bake count");
   for (const [name, value] of Object.entries(state.tallies)) assertAmount(value, `tallies.${name}`);
   assertAmount(state.devotionBursts, "devotionBursts");
   if (state.devotionBursts > state.tallies.devotion) throw new RangeError("Devotion credits exceed successful Feeds");

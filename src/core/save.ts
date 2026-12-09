@@ -1,9 +1,9 @@
-import { BUILDING_NAMES, DEFAULT_HYDRATION, DOCTRINE_FINISH_TICK, DOCTRINE_NAMES, FEED_MAX_PER_SECOND, FEED_WINDOW_MS, FRIDGE_RESEARCH, GEAR_NAMES, JOB_REQUIREMENTS, MAX_FRIDGE_SHELF, MAX_RNG_STATE, MOLD_BASE_HP, MOTHER_FIRST_SHELF, RESEARCH, RESOURCE_NAMES, SAVE_MAX_BYTES, SAVE_VERSION, STARTING_TABS, TABS, VALUE_CAP, WORKER_JOBS, type Doctrine, type ResearchName, type Tab } from "./data";
+import { BAKE_ELIGIBLE_SHELF, BAKERY_RACK_LIMIT, BUILDING_NAMES, DEFAULT_HYDRATION, DOCTRINE_FINISH_TICK, DOCTRINE_NAMES, FEED_MAX_PER_SECOND, FEED_WINDOW_MS, FRIDGE_RESEARCH, GEAR_NAMES, JOB_REQUIREMENTS, LOAF_KINDS, MAX_FRIDGE_SHELF, MAX_RNG_STATE, MOLD_BASE_HP, MOTHER_FIRST_SHELF, RESEARCH, RESOURCE_NAMES, SAVE_MAX_BYTES, SAVE_VERSION, STARTING_TABS, TABS, VALUE_CAP, WORKER_JOBS, type Doctrine, type ResearchName, type Tab } from "./data";
 import { settleDoctrine } from "./doctrine";
 import { clearedShelf, crockMother, moldStats } from "./fridge";
 import { hasResearch, treatisesUnlocked } from "./research";
 import { recordShelfMilestone, updateReveal } from "./reveal";
-import { assertPlayableState, emptyBuildings, emptyJobs, newFridge, workerCount, type FridgeState, type GameState, type GuardStats } from "./state";
+import { assertPlayableState, emptyBuildings, emptyJobs, newFridge, newPermanentProgress, workerCount, type FridgeState, type GameState, type GuardStats, type PermanentProgress } from "./state";
 
 type Fields = Record<string, unknown>;
 type LoadResult = { ok: true; state: GameState } | { ok: false; problem: string };
@@ -19,7 +19,8 @@ const V6_SAVE_FIELDS = [...V5_SAVE_FIELDS, "peakFlour", "murmursEver", "revealed
 const V7_SAVE_FIELDS = [...V6_SAVE_FIELDS, "fridge"];
 const V8_SAVE_FIELDS = [...V7_SAVE_FIELDS, "bestShelf"];
 const V9_SAVE_FIELDS = [...V8_SAVE_FIELDS, "doctrine", "devotionBursts"];
-const SAVE_FIELDS = [...V9_SAVE_FIELDS, "flavor"];
+const V10_SAVE_FIELDS = [...V9_SAVE_FIELDS, "flavor"];
+const SAVE_FIELDS = [...V10_SAVE_FIELDS, "permanent"];
 const V7_FRIDGE_FIELDS = ["shelf", "jar", "moldHp", "squad", "restTicks", "losses", "lastLoss", "overrideUsed", "gear"];
 const MIGRATIONS = new Map<number, Migration>([
   [1, old => {
@@ -66,6 +67,10 @@ const MIGRATIONS = new Map<number, Migration>([
   [9, old => {
     checkFields(old, "", V9_SAVE_FIELDS);
     return { ...old, version: 10, flavor: 0 };
+  }],
+  [10, old => {
+    checkFields(old, "", V10_SAVE_FIELDS);
+    return { ...old, version: 11, permanent: newPermanentProgress() };
   }],
 ]);
 const TALLY_FIELDS = ["devotion", "thought", "valour"];
@@ -194,6 +199,39 @@ function readDoctrine(raw: unknown): Doctrine | null {
   return doctrine;
 }
 
+function readPermanent(value: unknown): PermanentProgress {
+  const fields = object(value, "permanent");
+  checkFields(fields, "permanent.", ["mother", "bakes", "loaves", "bakedDoctrines"]);
+  const mother = amount(fields.mother, "permanent.mother");
+  const bakes = counter(fields.bakes, "permanent.bakes");
+  if (!Array.isArray(fields.loaves) || fields.loaves.length > Math.min(BAKERY_RACK_LIMIT, bakes)) {
+    throw new RangeError("Invalid rack size");
+  }
+  let previousId = 0;
+  const loaves = fields.loaves.map((entry: unknown) => {
+    const loaf = object(entry, "loaf");
+    checkFields(loaf, "loaf.", ["id", "kind", "size", "motherClaimed"]);
+    const id = counter(loaf.id, "loaf.id");
+    if (id <= previousId || id > bakes) throw new RangeError("Invalid loaf ID order for this bake count");
+    previousId = id;
+    const kind = LOAF_KINDS.find(name => name === loaf.kind);
+    if (!kind) throw new TypeError("Unknown loaf kind");
+    const size = counter(loaf.size, "loaf.size");
+    if (size < BAKE_ELIGIBLE_SHELF || size > MAX_FRIDGE_SHELF) throw new RangeError("Invalid loaf size");
+    return { id, kind, size, motherClaimed: amount(loaf.motherClaimed, "loaf.motherClaimed") };
+  });
+  if (!Array.isArray(fields.bakedDoctrines) || fields.bakedDoctrines.length > Math.min(DOCTRINE_NAMES.length, bakes)) {
+    throw new RangeError("Invalid baked doctrines");
+  }
+  const doctrines = new Set<Doctrine>();
+  for (const entry of fields.bakedDoctrines) {
+    const doctrine = readDoctrine(entry);
+    if (!doctrine || doctrines.has(doctrine)) throw new RangeError("Invalid baked doctrines");
+    doctrines.add(doctrine);
+  }
+  return { mother, bakes, loaves, bakedDoctrines: [...doctrines] };
+}
+
 function readState(root: Fields, originalVersion = SAVE_VERSION): GameState {
   checkFields(root, "", SAVE_FIELDS);
   const rng = object(root.rng, "rng");
@@ -231,6 +269,7 @@ function readState(root: Fields, originalVersion = SAVE_VERSION): GameState {
     guardTarget: counter(root.guardTarget, "guardTarget"),
     fridge: readFridge(root.fridge),
     bestShelf: counter(root.bestShelf, "bestShelf"),
+    permanent: readPermanent(root.permanent),
     buildings,
     hydration: amount(root.hydration, "hydration"),
     treatises: counter(root.treatises, "treatises"),

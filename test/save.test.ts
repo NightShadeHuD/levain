@@ -6,7 +6,7 @@ import { SAVE_MAX_BYTES, SAVE_VERSION } from "../src/core/data";
 import { nextFloat } from "../src/core/rng";
 import { updateReveal } from "../src/core/reveal";
 import { deserialise, exportText, importText, serialise } from "../src/core/save";
-import { newGame } from "../src/core/state";
+import { newGame, newPermanentProgress } from "../src/core/state";
 import { step } from "../src/core/step";
 
 test("save: round trip gives an identical state", () => {
@@ -183,8 +183,32 @@ test("save: version 9 keeps its clock and starts with no Flavor", () => {
   const v9 = readFileSync(new URL("./fixtures/save-v9.json", import.meta.url), "utf8");
   const migrated = deserialise(v9);
   if (!migrated.ok) throw new Error(migrated.problem);
-  expect(migrated.state).toEqual({ ...JSON.parse(v9), version: SAVE_VERSION, flavor: 0 });
+  expect(migrated.state).toEqual({ ...JSON.parse(v9), version: SAVE_VERSION, flavor: 0, permanent: newPermanentProgress() });
   expect(deserialise(serialise(migrated.state))).toEqual(migrated);
+});
+
+test("save: version 10 keeps a bake-ready batch and starts an empty rack", () => {
+  const v10 = readFileSync(new URL("./fixtures/save-v10.json", import.meta.url), "utf8");
+  const migrated = deserialise(v10);
+  if (!migrated.ok) throw new Error(migrated.problem);
+  expect(migrated.state).toEqual({ ...JSON.parse(v10), version: SAVE_VERSION, permanent: newPermanentProgress() });
+  expect(deserialise(serialise(migrated.state))).toEqual(migrated);
+});
+
+test("save: invalid lasting bake progress is refused", () => {
+  const state = newGame(1);
+  const loaf = { id: 1, kind: "Boule", size: 10, motherClaimed: 30 };
+  const permanent = { mother: 100, bakes: 2, loaves: [loaf], bakedDoctrines: [] };
+  const cases = [
+    [{ ...permanent, loaves: [loaf, loaf] }, /loaf ID order/],
+    [{ ...permanent, loaves: [{ ...loaf, kind: "Baguette" }] }, /Unknown loaf kind/],
+    [{ ...permanent, loaves: [{ ...loaf, size: 9 }] }, /Invalid loaf size/],
+    [{ ...permanent, bakedDoctrines: ["The Acid Creed", "The Acid Creed"] }, /Invalid baked doctrines/],
+  ] as const;
+  for (const [invalid, problem] of cases) {
+    expect(deserialise(JSON.stringify({ ...state, permanent: invalid })))
+      .toMatchObject({ ok: false, problem: expect.stringMatching(problem) });
+  }
 });
 
 test("save: a newer version is refused", () => {

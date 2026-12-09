@@ -292,6 +292,16 @@ Legendary). The Fridge tab shows which Monarchs hold grudges.
 - **Trials:** the bake screen offers to start the next batch under a Trial. A Trial can be abandoned
   at any time; the batch then goes on without the Trial's rule, and the Trial is not won.
 
+| Carry through the bake | Start fresh |
+|---|---|
+| Save counter, accounted wall time, the recent Feed limit and the RNG | Batch ticks, tick carry, Flavor and doctrine tallies |
+| Best shelf and the tabs for earned permanent systems | Current shelf, mold damage, squad, cooldowns and gear |
+| Mother, bake count, loaves and doctrines baked under | Resources, cells, housing, Hydration, buildings, jobs and Treatises |
+| Heritage, chosen Memory research, strains that carry over, Trials won, Bakery, Crumb Shots and Chronicle | Unkept research, batch unlocks, resource peaks and active Trial rules |
+
+The writer saves the new batch before the page switches to it. A failed write leaves the current batch
+open. The Bake screen shows the Mother and loaf before confirmation.
+
 ### 6.2 Heritage
 
 Bought with Mother. Level `n` costs `base × 1.35^n`.
@@ -347,7 +357,8 @@ with it.
   Kitchen a Focaccia; Whole Grain a Miche; Neglect a Hardtack; Contamination a Blue Loaf. Size: that
   batch's best shelf.
 - **The rack** holds every loaf not in the window, up to 300. A loaf that would be the 301st sells the
-  smallest loaf in the rack, paying its refund, and the game says so. This keeps the save small after
+  smallest loaf in the resulting rack, with the oldest sold on a tie. It pays the refund and the game
+  says so. This keeps the save small after
   thousands of timed bakes.
 - **The window** is 6×6. It opens with 6 cells (the bottom row) and one more each bake, filling rows left
   to right, bottom to top. Moving a loaf is free. Selling one refunds 10% of the Mother claimed in its bake.

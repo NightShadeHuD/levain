@@ -58,6 +58,7 @@ if (app) {
     manageProgress: true,
     takeOver: () => progress.takeover(),
     importProgress: incoming => progress.importProgress(incoming),
+    commitBake: incoming => progress.commitBake(incoming),
     noteExport: () => {
       lastExport = wallNow();
       try { localStorage.setItem(EXPORT_KEY, String(lastExport)); }

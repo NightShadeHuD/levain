@@ -66,7 +66,7 @@ export function createProgress(options: ProgressOptions) {
     setMode("reader");
   }
 
-  function save(incoming = options.snapshot()): boolean {
+  function save(incoming = options.snapshot(), batchReset = false): boolean {
     if (!lease) return false;
     const current = options.snapshot();
     const disk = readDisk();
@@ -78,10 +78,11 @@ export function createProgress(options: ProgressOptions) {
       return false;
     }
 
+    const observedAt = batchReset ? current.lastSeenMs : (incoming === current ? current.lastSeenMs : options.now());
     const saved = {
       ...incoming,
       saveCounter: Math.max(current.saveCounter, incoming.saveCounter) + 1,
-      lastSeenMs: Math.max(current.lastSeenMs, incoming.lastSeenMs, incoming === current ? current.lastSeenMs : options.now()),
+      lastSeenMs: Math.max(current.lastSeenMs, incoming.lastSeenMs, observedAt),
     };
     try {
       options.storage().setItem(SAVE_KEY, serialise(saved));
@@ -140,6 +141,10 @@ export function createProgress(options: ProgressOptions) {
     start: () => acquire(),
     canPlay: () => mode === "writer" || mode === "manual",
     save: () => save(),
+    commitBake(incoming: GameState) {
+      if (mode === "manual") { options.accept(incoming); return true; }
+      return save(incoming, true);
+    },
     takeover,
     async importProgress(incoming: GameState) {
       if (!await takeover()) return false;

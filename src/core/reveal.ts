@@ -39,6 +39,13 @@ export function recordShelfMilestone(state: GameState, cleared: number): void {
   if (state.bestShelf >= TRIAL_OPEN_SHELF.Rye) revealTab(state, "Trials");
 }
 
+export function recordBakeReveal(state: GameState): void {
+  if (state.permanent.bakes > 0) {
+    revealTab(state, "Heritage");
+    revealTab(state, "Bakery");
+  }
+}
+
 export function updateReveal(state: GameState): void {
   recordFlour(state, state.resources.flour);
   recordMurmurs(state, 0);

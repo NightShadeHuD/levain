@@ -8,7 +8,7 @@ export const SCIENTIFIC_START_EXPONENT = 3;
 export const VALUE_CAP = 1e300;
 export const MIN_GROWING_PRICE_FACTOR = 1.1;
 
-export const SAVE_VERSION = 10;
+export const SAVE_VERSION = 11;
 export const SAVE_MAX_BYTES = 512 * 1024;
 export const MAX_RNG_STATE = 0xffff_ffff;
 export const RESOURCE_NAMES = ["flour", "sugar", "rise", "tang", "murmurs", "crackers"] as const;
@@ -97,6 +97,11 @@ export const MOTHER_BASE = 4;
 export const MOTHER_FACTOR = 1.1;
 export const BAKE_GOAL_SHELF = 5;
 export const BAKE_ELIGIBLE_SHELF = 10;
+export const BAKE_FLAVOR_CAP = 1_000;
+export const BAKERY_RACK_LIMIT = 300;
+export const LOAF_REFUND_FACTOR = 0.1;
+export const LOAF_KINDS = ["Boule", "Pumpernickel", "Pretzel", "Focaccia", "Miche", "Hardtack", "Blue Loaf"] as const;
+export type LoafKind = typeof LOAF_KINDS[number];
 export const TRIAL_OPEN_SHELF = {
   Rye: 15, Salt: 20, "Hot Kitchen": 25, "Whole Grain": 25, Neglect: 30, Contamination: 40,
 } as const;

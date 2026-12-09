@@ -1,0 +1,32 @@
+{
+  "version": 10,
+  "saveCounter": 20,
+  "lastSeenMs": 1796811226000,
+  "flavor": 250,
+  "rng": { "state": 10 },
+  "ticks": 10000,
+  "carryMicros": 20000,
+  "resources": { "flour": 100, "sugar": 12, "rise": 25, "tang": 400, "murmurs": 4, "crackers": 0 },
+  "cells": 10,
+  "housing": 10,
+  "flourCap": 500,
+  "research": ["Diastase", "Fermentation", "Symbiosis", "Acid Wall"],
+  "jobs": { "miller": 0, "ponderer": 2, "enzymer": 1, "fermenter": 1, "sourer": 0 },
+  "guardTarget": 0,
+  "fridge": {
+    "shelf": 11, "jar": 1, "moldHp": 6000,
+    "bankedMother": 30, "squad": null, "restTicks": 0, "losses": 0, "lastLoss": null, "overrideUsed": false,
+    "gear": { "Acid Spears": 1, "Crust Shields": 0 }
+  },
+  "bestShelf": 10,
+  "buildings": { "Bubble": 0, "Pantry": 0, "Bran Mill": 0, "Archive": 0, "Warm Spot": 0, "Gluten Hall": 0, "Acid Bastion": 0, "Crumb Cathedral": 0 },
+  "hydration": 1,
+  "treatises": 0,
+  "peakFlour": 500,
+  "murmursEver": 44,
+  "revealed": ["Jar", "Settings", "Work", "Murmurs", "Build", "Fridge", "Bake"],
+  "tallies": { "devotion": 15, "thought": 4.4, "valour": 500 },
+  "devotionBursts": 5,
+  "doctrine": "The Acid Creed",
+  "feedTimes": []
+}

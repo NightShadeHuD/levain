@@ -282,3 +282,16 @@ Chrome rendered a two-minute return and restored keyboard focus on dismissal. I 
 19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
   6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
 ```
+
+### 2026-12-09 T-15: bake one loaf and start the next batch
+
+The Bake panel shows the loaf and Mother first. The writer commits the confirmed reset before replacing the live batch. A refused write leaves the old batch open. The version 11 save carries Mother, the rack, bake count and doctrines baked under. The reset test covers every existing state field.
+
+The first gate found that browser tests could click hidden controls. The confirmation test now checks when each control is visible. A full rack sells the oldest of the smallest loaves and credits its refund.
+
+`SUITE_TIMEOUT=15 PLANTED_SECONDS=full bash tests/gates.sh --breaks-from docs/briefs/T-15.md` reported `107 tests, 107 executed, 0 failed, 0 skipped` and caught all eight T-15 mutations.
+
+```text
+19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
+  6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
+```

@@ -1,5 +1,6 @@
 import { discard, feed, setHydration } from "../core/actions";
 import { observeTime, type AwaySummary } from "../core/away";
+import { bake, quoteBake } from "../core/bake";
 import { buy, buyMax } from "../core/buildings";
 import { canAfford, costOf } from "../core/cost";
 import {
@@ -32,6 +33,7 @@ interface GameOptions {
   manageProgress?: boolean;
   takeOver?: () => Promise<boolean>;
   importProgress?: (state: GameState) => Promise<boolean>;
+  commitBake?: (state: GameState) => boolean;
   noteExport?: () => void;
   exportStatus?: () => string;
 }
@@ -509,13 +511,68 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
   function bakePanel() {
     const goal = element("p");
     const banked = element("p");
+    const quote = element("p");
+    const actions = element("div", undefined, "item-controls");
+    let reviewing = false;
+    const review = button(text.reviewBake, () => {
+      reviewing = true;
+      render();
+      confirm.focus();
+      return text.bakePrompt;
+    }, true);
+    const confirm = button(text.confirmBake, () => {
+      if (!reviewing) return "";
+      const baked = bake(state);
+      if (!baked) return text.bakeUnavailable;
+      if (options.commitBake && !options.commitBake(baked.next)) return text.bakeSaveFailed;
+      if (!options.commitBake) state = baked.next;
+      reviewing = false;
+      const result = text.bakeFinished(baked.loaf.kind);
+      return baked.sale ? `${result} ${text.rackSold(baked.sale.loaf.kind, amount(baked.sale.loaf.size))}` : result;
+    }, true);
+    const cancel = button(text.cancelBake, () => {
+      reviewing = false;
+      render();
+      review.focus();
+      return "";
+    }, false, false);
+    actions.append(review, confirm, cancel);
     watch(() => {
       const eligible = mayBake(state);
       goal.textContent = eligible ? text.bakeReady : text.bakeGoal(BAKE_ELIGIBLE_SHELF);
       banked.hidden = !eligible;
       banked.textContent = eligible ? text.bankedMother(amount(state.fridge.bankedMother)) : "";
+      const result = quoteBake(state);
+      if (!result) {
+        quote.remove();
+        actions.remove();
+        return;
+      }
+      quote.textContent = text.bakeQuote(amount(result.size), result.kind, detailedAmount(result.motherClaimed));
+      quote.title = text.bakeQuote(String(result.size), result.kind, String(result.motherClaimed));
+      if (!actions.isConnected) panel.append(quote, actions);
+      review.hidden = reviewing;
+      confirm.hidden = cancel.hidden = !reviewing;
     });
     panel.append(goal, banked);
+  }
+
+  function heritagePanel() {
+    const mother = element("p");
+    watch(() => { mother.textContent = text.motherBalance(detailedAmount(state.permanent.mother)); });
+    panel.append(mother);
+  }
+
+  function bakeryPanel() {
+    const rack = element("p");
+    const latest = element("p");
+    watch(() => {
+      const loaves = state.permanent.loaves;
+      rack.textContent = text.rackCount(amount(loaves.length));
+      const loaf = loaves.at(-1);
+      latest.textContent = loaf ? text.latestLoaf(loaf.kind, amount(loaf.size)) : "";
+    });
+    panel.append(rack, latest);
   }
 
   function trialsPanel() {
@@ -535,7 +592,7 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
 
   const panels: Partial<Record<Tab, () => void>> = {
     Jar: jarPanel, Work: workPanel, Build: buildPanel, Murmurs: murmursPanel,
-    Fridge: fridgePanel, Bake: bakePanel, Trials: trialsPanel,
+    Fridge: fridgePanel, Bake: bakePanel, Heritage: heritagePanel, Trials: trialsPanel, Bakery: bakeryPanel,
     Chronicle: chroniclePanel, Settings: settingsPanel,
   };
 

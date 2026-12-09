@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { feed } from "../src/core/actions";
+import { bake } from "../src/core/bake";
 import { deserialise, serialise } from "../src/core/save";
 import { newGame } from "../src/core/state";
 import { step } from "../src/core/step";
@@ -128,4 +129,42 @@ test("save: a browser that refuses the lock still supports manual play", async (
   expect(current.rng.state).toBe(4);
   expect(progress.save()).toBe(false);
   expect(writes).toBe(0);
+});
+
+test("save: a failed bake write does not reset the live batch", async () => {
+  const shared = sharedBrowser();
+  const tab = shared.open(1);
+  expect(await tab.progress.start()).toBe(true);
+  const active = tab.state();
+  active.research.push("Diastase", "Fermentation", "Symbiosis", "Acid Wall");
+  active.bestShelf = 10;
+  Object.assign(active.fridge, { shelf: 11, bankedMother: 30 });
+  expect(tab.progress.save()).toBe(true);
+  const stored = shared.disk.get(SAVE_KEY);
+  shared.block();
+  const result = bake(active)!;
+  expect(tab.progress.commitBake(result.next)).toBe(false);
+  expect(tab.state()).toBe(active);
+  expect(tab.state().fridge.bankedMother).toBe(30);
+  expect(tab.state().permanent.loaves).toEqual([]);
+  expect(shared.disk.get(SAVE_KEY)).toBe(stored);
+  expect(tab.warnings.at(-1)).toContain("could not save progress");
+});
+
+test("save: a bake commits before replacing the active batch and keeps accounted time", async () => {
+  const shared = sharedBrowser();
+  const tab = shared.open(1);
+  expect(await tab.progress.start()).toBe(true);
+  const before = tab.state();
+  before.research.push("Diastase", "Fermentation", "Symbiosis", "Acid Wall");
+  before.bestShelf = 10;
+  before.lastSeenMs = 90_000;
+  Object.assign(before.fridge, { shelf: 11, bankedMother: 30 });
+  const result = bake(before)!;
+  expect(tab.progress.commitBake(result.next)).toBe(true);
+  expect(tab.state().lastSeenMs).toBe(90_000);
+  expect(tab.state().saveCounter).toBe(1);
+  expect(tab.state().permanent.loaves).toHaveLength(1);
+  expect(deserialise(shared.disk.get(SAVE_KEY)!)).toEqual({ ok: true, state: tab.state() });
+  expect(before.permanent.bakes).toBe(0);
 });

@@ -1,0 +1,107 @@
+import { expect, test } from "vitest";
+import { bake, quoteBake } from "../src/core/bake";
+import { deserialise, serialise } from "../src/core/save";
+import { newGame } from "../src/core/state";
+
+function ready() {
+  const state = newGame(19);
+  state.research.push("Diastase", "Fermentation", "Symbiosis", "Acid Wall");
+  Object.assign(state.fridge, { shelf: 11, bankedMother: 30 });
+  state.bestShelf = 10;
+  state.revealed.push("Fridge", "Bake");
+  return state;
+}
+
+test("bake: needs shelf 10 cleared", () => {
+  const state = ready();
+  state.bestShelf = 20;
+  state.fridge.shelf = 10;
+  state.fridge.jar = 10;
+  const before = structuredClone(state);
+  expect(quoteBake(state)).toBeNull();
+  expect(bake(state)).toBeNull();
+  expect(state).toEqual(before);
+  state.fridge.shelf = 11;
+  state.fridge.jar = 1;
+  expect(quoteBake(state)).toEqual({ id: 1, kind: "Boule", size: 10, motherClaimed: 30 });
+  expect(bake(state)?.next.permanent.bakes).toBe(1);
+});
+
+test("bake: keeps the permanent and resets the rest", () => {
+  const state = ready();
+  state.permanent = {
+    mother: 91, bakes: 2, bakedDoctrines: ["The Acid Creed"],
+    loaves: [{ id: 2, kind: "Boule", size: 14, motherClaimed: 52 }],
+  };
+  state.bestShelf = 20;
+  state.revealed.push("Work", "Murmurs", "Build", "Trials", "Chronicle", "Strains", "Crumb Shots");
+  state.saveCounter = 12;
+  state.lastSeenMs = 60_000;
+  state.feedTimes = [59_999];
+  state.rng.state = 778;
+  state.ticks = 10_000;
+  state.carryMicros = 10_000;
+  state.flavor = 100;
+  state.tallies = { devotion: 30, thought: 15, valour: 25 };
+  state.devotionBursts = 9;
+  state.doctrine = "Glass Philosophy";
+  state.resources = { flour: 400, sugar: 10, rise: 20, tang: 50, murmurs: 30, crackers: 8 };
+  state.cells = 15;
+  state.housing = 17;
+  state.flourCap = 900;
+  state.peakFlour = 500;
+  state.murmursEver = 200;
+  state.jobs.ponderer = 3;
+  state.guardTarget = 5;
+  state.buildings.Bubble = 4;
+  state.hydration = 0.7;
+  state.treatises = 2;
+  state.fridge.gear["Crust Shields"] = 2;
+  state.fridge.squad = { guards: 5, attack: 5, maxHp: 60, hp: 17 };
+  const before = structuredClone(state);
+  const result = bake(state)!;
+  expect(state).toEqual(before);
+  const { next, loaf } = result;
+  expect(loaf).toEqual({ id: 3, kind: "Boule", size: 10, motherClaimed: 33 });
+  expect(next).toEqual({
+    ...newGame(778), saveCounter: 12, lastSeenMs: 60_000, feedTimes: [59_999], bestShelf: 20,
+    revealed: ["Jar", "Settings", "Trials", "Strains", "Chronicle", "Crumb Shots", "Heritage", "Bakery"],
+    permanent: { mother: 124, bakes: 3, loaves: [before.permanent.loaves[0], loaf], bakedDoctrines: ["The Acid Creed", "Glass Philosophy"] },
+  });
+  expect(deserialise(serialise(next))).toEqual({ ok: true, state: next });
+  expect(bake(next)).toBeNull();
+  expect(next.permanent.loaves[0]).not.toBe(state.permanent.loaves[0]);
+});
+
+test("bake: claimed Mother includes the Flavor bonus", () => {
+  const state = ready();
+  expect(quoteBake(state)?.motherClaimed).toBe(30);
+  state.flavor = 250;
+  expect(quoteBake(state)?.motherClaimed).toBe(37.5);
+  state.flavor = 10_000;
+  expect(bake(state)?.loaf.motherClaimed).toBe(60);
+  state.fridge.bankedMother = 1e300;
+  state.permanent.mother = 1e300;
+  expect(bake(state)?.loaf.motherClaimed).toBe(1e300);
+  expect(bake(state)?.next.permanent.mother).toBe(1e300);
+});
+
+test("bake: a full rack sells the oldest smallest loaf and refunds its claim", () => {
+  const state = ready();
+  state.bestShelf = 14;
+  state.permanent.bakes = 300;
+  state.permanent.loaves = Array.from({ length: 300 }, (_, index) => ({
+    id: index + 1, kind: "Boule", size: index > 1 ? 14 : 10, motherClaimed: 40,
+  }));
+  const { next, sale } = bake(state)!;
+  expect(sale).toEqual({ loaf: state.permanent.loaves[0], refund: 4 });
+  expect(next.permanent.mother).toBe(34);
+  expect(next.permanent.loaves).toHaveLength(300);
+  expect(next.permanent.loaves.at(0)?.id).toBe(2);
+  expect(next.permanent.loaves.at(-1)?.id).toBe(301);
+  state.permanent.loaves[0]!.size = 14;
+  state.permanent.loaves[1]!.size = 14;
+  const smallest = bake(state)!;
+  expect(smallest.sale?.loaf.id).toBe(301);
+  expect(smallest.next.permanent.loaves.at(-1)?.id).toBe(300);
+});

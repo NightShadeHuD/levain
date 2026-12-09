@@ -417,3 +417,42 @@ test("away: the return card lists everything", () => {
   game.observe(220_001);
   expect(card.isConnected).toBe(false);
 });
+
+test("bake: confirmation creates one loaf and returns to the Jar", () => {
+  const app = root();
+  const state = newGame(1);
+  state.research.push("Diastase", "Fermentation", "Symbiosis", "Acid Wall");
+  state.revealed.push("Bake");
+  state.bestShelf = 10;
+  state.flavor = 250;
+  Object.assign(state.fridge, { shelf: 11, bankedMother: 30 });
+  const commitBake = vi.fn<(next: typeof state) => boolean>().mockReturnValueOnce(false).mockImplementation(next => {
+    game.accept(next);
+    return true;
+  });
+  const game = mountGame(app, { state, now: () => 1000, commitBake });
+  control(app, "Bake").click();
+  expect(app.textContent).toContain("A size 10 Boule and 37.5 Mother.");
+  expect(control(app, "Confirm bake").hidden).toBe(true);
+  control(app, "Bake this batch").click();
+  expect(control(app, "Bake this batch").hidden).toBe(true);
+  expect(control(app, "Confirm bake").hidden).toBe(false);
+  expect(document.activeElement).toBe(control(app, "Confirm bake"));
+  control(app, "Keep playing").click();
+  expect(control(app, "Bake this batch").hidden).toBe(false);
+  expect(control(app, "Confirm bake").hidden).toBe(true);
+  expect(game.snapshot()).toBe(state);
+  expect(commitBake).not.toHaveBeenCalled();
+  control(app, "Bake this batch").click();
+  const confirm = control(app, "Confirm bake");
+  confirm.click();
+  expect(game.snapshot()).toBe(state);
+  expect(app.textContent).toContain("The bake could not be saved.");
+  confirm.click();
+  expect(control(app, "Jar").getAttribute("aria-selected")).toBe("true");
+  expect(game.snapshot().permanent).toMatchObject({ mother: 37.5, bakes: 1, loaves: [{ id: 1, kind: "Boule", size: 10 }] });
+  confirm.click();
+  expect(commitBake).toHaveBeenCalledTimes(2);
+  control(app, "Bakery").click();
+  expect(app.textContent).toContain("Latest on the rack: size 10 Boule.");
+});
