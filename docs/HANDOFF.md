@@ -23,19 +23,19 @@ finding**: say so, do not reconcile it silently.
 ## 3. Current state
 
 ```
-REVISION:   T-32 done at 1477394, 2026-12-09
-SUITE:      84 passed, 0 failed, 0 skipped (tracked floor 84)
-GATES:      19 of 25 passed, 6 unconfigured, all 7 T-32 breaks caught. See SPEC §5 for the command.
+REVISION:   T-13 done at e029672, 2026-12-09
+SUITE:      95 passed, 0 failed, 0 skipped (tracked floor 95)
+GATES:      19 of 25 passed, 6 unconfigured, all 8 T-13 breaks caught. See SPEC §5 for the command.
 CREW:       Codex builds and self-reviews. Record the review in the crew log.
-NEXT:       T-13 (time away). Write its brief before coding.
-NOT DONE:   T-13 and later rows. The full Fridge controls are T-14.
+NEXT:       T-14 (Fridge controls and the return card). Write its brief before coding.
+NOT DONE:   T-14 and later rows.
 ```
 
 ## 4. Next action
 
 ```
-T-13: credit capped time away with the fixed game tick and keep the wall-clock high-water mark.
-Test earnings against active rules, prevent losses while away, and record a capped replay measurement.
+T-14: expose live combat, guard assignments and gear prices in the Fridge.
+Render the return summary and test every reported amount. Verify the new panels in Chrome.
 Safety: keep the existing tests and floor protection. Every configured gate must reach a verdict.
 ```
 

@@ -253,7 +253,7 @@ row's State when it changes. Strike a dropped task through with the reason, and 
 | T-11 | 2 The Fridge | Combat: squad, molds, jars, Crocks, losses, rewards. **Risk: medium.** | AC-21, AC-22, AC-63, AC-64, AC-65, AC-57 | D-3, D-7 | done at `de9a2cc` |
 | T-12 | 2 The Fridge | Banked Mother and shelf milestones. Mold Monarch strain drops belong to T-19. **Risk: low.** | AC-23, AC-25 | D-7 | done at `199416e` |
 | T-32 | 2 The Fridge | Doctrines: the three tallies, the choice at 15 minutes, bonuses and drawbacks (design 4.8). **Risk: low.** | AC-62 | D-7 | done at `1477394` |
-| T-13 | 2 The Fridge | Time away: counted time, the cap, half speed, Flavor, the return card's data. **Risk: medium.** | AC-26, AC-27, AC-28, AC-71, AC-82, AC-87 | D-3, D-10 | ☐ |
+| T-13 | 2 The Fridge | Time away: counted time, the cap, half speed, Flavor, the return card's data. **Risk: medium.** | AC-26, AC-27, AC-28, AC-71, AC-82, AC-87 | D-3, D-10 | done at `e029672` |
 | T-14 | 2 The Fridge | The page: Fridge tab, the return card. **Risk: low.** | AC-20, AC-29 | D-11 | ☐ |
 | T-15 | 3 Baking | Bake: the gate, what is kept, claimed Mother, a loaf record. **Risk: high.** | AC-30, AC-31, AC-32 | D-6 | ☐ |
 | T-16 | 3 Baking | Heritage, including Memory. **Risk: medium.** | AC-33, AC-34, AC-69 | D-7 | ☐ |
@@ -301,3 +301,5 @@ State is one of: ☐ not started, in progress, done at `<sha>`, ~~dropped~~ with
 | 2026-12-09 | `de9a2cc` | `SUITE_TIMEOUT=15 PLANTED_SECONDS=full bash tests/gates.sh --breaks-from docs/briefs/T-11.md` | 72 tests executed, 0 failed, 0 skipped, floor 72. Nine named regressions caught. 19 of 25 gates passed, six unconfigured. | T-11 |
 | 2026-12-09 | `199416e` | `SUITE_TIMEOUT=15 PLANTED_SECONDS=full bash tests/gates.sh --breaks-from docs/briefs/T-12.md` | 76 tests executed, 0 failed, 0 skipped, floor 76. Four named regressions caught. 19 of 25 gates passed, six unconfigured. | T-12 |
 | 2026-12-09 | `1477394` | `SUITE_TIMEOUT=15 PLANTED_SECONDS=full bash tests/gates.sh --breaks-from docs/briefs/T-32.md` | 84 tests executed, 0 failed, 0 skipped, floor 84. Seven named regressions caught. 19 of 25 gates passed, six unconfigured. | T-32 |
+| 2026-12-09 | `e029672` | `SUITE_TIMEOUT=15 PLANTED_SECONDS=full bash tests/gates.sh --breaks-from docs/briefs/T-13.md` | 95 tests executed, 0 failed, 0 skipped, floor 95. Eight named regressions caught. 19 of 25 gates passed, six unconfigured. | T-13 |
+| 2026-12-09 | `e029672` | `npm test` | The cap test took 718 ms for two 864,000-tick idle-jar replays. | T-13 |
