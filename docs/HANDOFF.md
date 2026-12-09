@@ -23,19 +23,19 @@ finding**: say so, do not reconcile it silently.
 ## 3. Current state
 
 ```
-REVISION:   T-2c done at 36f3f9a, 2026-12-09
-SUITE:      16 passed, 0 failed, 0 skipped (tracked floor 16)
-GATES:      19 of 25 passed, 6 unconfigured, all 5 T-2c breaks caught. See SPEC §5 for the command.
+REVISION:   T-3 done at cdf0471, 2026-12-09
+SUITE:      24 passed, 0 failed, 0 skipped (tracked floor 24)
+GATES:      19 of 25 passed, 6 unconfigured, all 8 T-3 breaks caught. See SPEC §5 for the command.
 CREW:       Codex builds and self-reviews. Record the review in the crew log.
-NEXT:       T-3 (GameState, step, Feed and modifiers). Update its brief for the approved audit decisions.
-NOT DONE:   T-3 and the later rows in the plan. No game loop or save codec yet.
+NEXT:       T-4 (save codec). Brief docs/briefs/T-4.md.
+NOT DONE:   T-4 and the later rows in the plan. No page loop or persistent storage yet.
 ```
 
 ## 4. Next action
 
 ```
-T-3: revise docs/briefs/T-3.md for fixed integer ticks, real-time Feed throttling and visible failure on invalid state.
-Build it with the existing deterministic RNG and numeric cap. Review the diff against the revised brief, run the full gates with its breaks, then commit.
+T-4: revise docs/briefs/T-4.md to cover the actual T-3 state, bounded imports, cross-field validation and a saved time high-water mark.
+Keep browser storage with the later writer task. Review the codec against the revised brief, run the full gates with its breaks, then commit.
 Safety: keep the existing tests and floor protection. Every configured gate must reach a verdict.
 ```
 
