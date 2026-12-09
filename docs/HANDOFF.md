@@ -23,19 +23,19 @@ finding**: say so, do not reconcile it silently.
 ## 3. Current state
 
 ```
-REVISION:   T-11 done at de9a2cc, 2026-12-09
-SUITE:      72 passed, 0 failed, 0 skipped (tracked floor 72)
-GATES:      19 of 25 passed, 6 unconfigured, all 9 T-11 breaks caught. See SPEC §5 for the command.
+REVISION:   T-12 done at 199416e, 2026-12-09
+SUITE:      76 passed, 0 failed, 0 skipped (tracked floor 76)
+GATES:      19 of 25 passed, 6 unconfigured, all 4 T-12 breaks caught. See SPEC §5 for the command.
 CREW:       Codex builds and self-reviews. Record the review in the crew log.
-NEXT:       T-12 (Crock rewards and shelf milestones). Write its brief before coding.
-NOT DONE:   T-12 and later rows. The full Fridge controls are T-14.
+NEXT:       T-32 (doctrines). Write its brief before coding.
+NOT DONE:   T-32 and later rows. The full Fridge controls are T-14.
 ```
 
 ## 4. Next action
 
 ```
-T-12: bank Mother from Crocks and unlock milestones from cleared shelves.
-Keep actual Monarch strain drops with T-19 as agreed in the audit.
+T-32: choose the batch doctrine at 15 minutes from the three tallies.
+Verify the tie margin, each effect, and that repeat feeding cannot farm Devotion.
 Safety: keep the existing tests and floor protection. Every configured gate must reach a verdict.
 ```
 

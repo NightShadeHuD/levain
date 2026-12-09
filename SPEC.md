@@ -251,7 +251,7 @@ row's State when it changes. Strike a dropped task through with the reason, and 
 | T-37 | 1 One batch | The jar scene: the palette, sprites from code, the jar, dough, cells with job hats, bubbles, flour puffs, the 30-frame cap, reduced motion and the no-canvas fallback (design 19). **Risk: medium.** | AC-83, AC-85, AC-92, AC-52 | D-1 | done at `bc80aa5` |
 | T-35 | 1 One batch | Save safety in the page: one writer before enabling 30-second autosaves, persistent storage, storage warnings, file export and the weekly reminder (design 11). **Risk: medium.** | AC-72, AC-73, AC-91 | D-6 | done at `866c7e1` |
 | T-11 | 2 The Fridge | Combat: squad, molds, jars, Crocks, losses, rewards. **Risk: medium.** | AC-21, AC-22, AC-63, AC-64, AC-65, AC-57 | D-3, D-7 | done at `de9a2cc` |
-| T-12 | 2 The Fridge | Banked Mother and shelf milestones. Mold Monarch strain drops belong to T-19. **Risk: low.** | AC-23, AC-25 | D-7 | ☐ |
+| T-12 | 2 The Fridge | Banked Mother and shelf milestones. Mold Monarch strain drops belong to T-19. **Risk: low.** | AC-23, AC-25 | D-7 | done at `199416e` |
 | T-32 | 2 The Fridge | Doctrines: the three tallies, the choice at 15 minutes, bonuses and drawbacks (design 4.8). **Risk: low.** | AC-62 | D-7 | ☐ |
 | T-13 | 2 The Fridge | Time away: counted time, the cap, half speed, Flavor, the return card's data. **Risk: medium.** | AC-26, AC-27, AC-28, AC-29, AC-71, AC-82, AC-87 | D-3, D-10 | ☐ |
 | T-14 | 2 The Fridge | The page: Fridge tab, the return card. **Risk: low.** | AC-20 | D-11 | ☐ |
@@ -299,3 +299,4 @@ State is one of: ☐ not started, in progress, done at `<sha>`, ~~dropped~~ with
 | 2026-12-09 | `bc80aa5` | `SUITE_TIMEOUT=15 PLANTED_SECONDS=full bash tests/gates.sh --breaks-from docs/briefs/T-37.md` | 57 tests executed, 0 failed, 0 skipped, floor 57. Four named regressions caught. 19 of 25 gates passed, six unconfigured. | T-37 |
 | 2026-12-09 | `866c7e1` | `SUITE_TIMEOUT=15 PLANTED_SECONDS=full bash tests/gates.sh --breaks-from docs/briefs/T-35.md` | 63 tests executed, 0 failed, 0 skipped, floor 63. Six named regressions caught. 19 of 25 gates passed, six unconfigured. | T-35 |
 | 2026-12-09 | `de9a2cc` | `SUITE_TIMEOUT=15 PLANTED_SECONDS=full bash tests/gates.sh --breaks-from docs/briefs/T-11.md` | 72 tests executed, 0 failed, 0 skipped, floor 72. Nine named regressions caught. 19 of 25 gates passed, six unconfigured. | T-11 |
+| 2026-12-09 | `199416e` | `SUITE_TIMEOUT=15 PLANTED_SECONDS=full bash tests/gates.sh --breaks-from docs/briefs/T-12.md` | 76 tests executed, 0 failed, 0 skipped, floor 76. Four named regressions caught. 19 of 25 gates passed, six unconfigured. | T-12 |
