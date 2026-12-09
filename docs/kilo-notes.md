@@ -200,3 +200,18 @@ Chrome showed changing canvas pixels under normal motion and pixel-identical fra
 19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
   6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
 ```
+
+### 2026-12-09 T-35: save progress with one browser writer
+
+Levain acquires a Web Lock before playing and saving a persisted game. Another tab can watch or request a handoff. Settings supports text and JSON file transfer. If the browser refuses Web Locks, the page offers manual saves.
+
+In a two-tab Chrome smoke run, the reader's ticks held, takeover preserved 5 flour, and an invalid import left ownership intact. A valid import committed 12 flour at counter 4 and the reader picked it up. Other browser engines were outside this smoke run.
+
+The first gate run found a coverage gap in the browser entry point. The added test checks the 30-second autosave, save on page exit, and the weekly backup reminder.
+
+`SUITE_TIMEOUT=15 PLANTED_SECONDS=full bash tests/gates.sh --breaks-from docs/briefs/T-35.md` reported `63 tests, 63 executed, 0 failed, 0 skipped` and caught all six T-35 mutations.
+
+```text
+19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
+  6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
+```

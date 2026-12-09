@@ -13,3 +13,4 @@ date	task	risk	model	effort	attempts	gate result	input	cache-write	cache-read	ou
 2026-12-09T07:16:31Z	T-9	low	Codex	-	1	gates exit 0: 19 of 25 pass, 6 unconfigured, T-9 break caught	-	-	-	-	-
 2026-12-09T07:26:28Z	T-10	medium	Codex	-	3	gates exit 0: 19 of 25 pass, 6 unconfigured, all 7 T-10 breaks caught	-	-	-	-	- (owner requested a single Codex agent, self-review corrected two verification gaps)
 2026-12-09T07:36:02Z	T-37	medium	Codex	-	2	gates exit 0: 19 of 25 pass, 6 unconfigured, all 4 T-37 breaks caught	-	-	-	-	- (owner requested a single Codex agent, self-review corrected two scene coverage gaps)
+2026-12-09T19:05:58Z	T-35	medium	Codex	-	3	gates exit 0: 19 of 25 pass, 6 unconfigured, all 6 T-35 breaks caught	-	-	-	-	- (owner requested a single Codex agent, self-review added browser autosave and backup reminder coverage)

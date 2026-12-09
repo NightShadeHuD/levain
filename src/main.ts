@@ -1,11 +1,15 @@
-import { MILLISECONDS_PER_SECOND, STEP_SECONDS } from "./core/data";
+import { AUTOSAVE_MS, EXPORT_INTERVAL_MS, MILLISECONDS_PER_SECOND, STEP_SECONDS } from "./core/data";
 import { newGame } from "./core/state";
 import { activeClock } from "./ui/clock";
+import { createProgress, SAVE_KEY, webLockClaim } from "./ui/progress";
+import { text } from "./ui/text";
 import { mountGame, type Appearance } from "./ui/view";
 import "./ui/theme.css";
 import "./ui/game.css";
 
 const APPEARANCE_KEY = "levain.appearance";
+const EXPORT_KEY = "levain.lastExport";
+const PERSIST_KEY = "levain.persistRequested";
 
 function readAppearance(): Appearance {
   try {
@@ -17,21 +21,85 @@ function readAppearance(): Appearance {
   return "system";
 }
 
+function readLastExport(): number {
+  try {
+    return Number(localStorage.getItem(EXPORT_KEY)) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+async function requestPersistence(storage: StorageManager | undefined) {
+  if (!storage?.persist) return;
+  try {
+    if (localStorage.getItem(PERSIST_KEY)) return;
+    localStorage.setItem(PERSIST_KEY, "1");
+    if (!await storage.persisted()) await storage.persist();
+  } catch {
+    // The save coordinator reports blocked storage and offers export.
+  }
+}
+
 const app = document.getElementById("app");
 if (app) {
   const seed = crypto.getRandomValues(new Uint32Array(1))[0]!;
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
+  const wallNow = () => Math.floor(performance.timeOrigin + performance.now());
+  const locks = window.navigator.locks;
+  const channel = locks && typeof BroadcastChannel === "function" ? new BroadcastChannel("levain.progress") : null;
+  let lastExport = readLastExport();
   const game = mountGame(app, {
     state: newGame(seed),
-    now: () => Math.floor(performance.timeOrigin + performance.now()),
+    now: wallNow,
     appearance: readAppearance(),
     saveAppearance: choice => localStorage.setItem(APPEARANCE_KEY, choice),
     sceneMode: () => ({ hidden: document.hidden, reduced: motion.matches }),
+    manageProgress: true,
+    takeOver: () => progress.takeover(),
+    importProgress: incoming => progress.importProgress(incoming),
+    noteExport: () => {
+      lastExport = wallNow();
+      try { localStorage.setItem(EXPORT_KEY, String(lastExport)); }
+      catch { game.warn(text.storageBlocked); }
+    },
+    exportStatus: () => {
+      if (lastExport === 0) return text.exportReminder;
+      const date = text.lastExport(new Date(lastExport).toLocaleDateString());
+      return wallNow() - lastExport >= EXPORT_INTERVAL_MS ? `${date}. ${text.exportReminder}` : date;
+    },
+  });
+  const progress = createProgress({
+    storage: () => localStorage,
+    now: wallNow,
+    claim: locks ? webLockClaim(locks) : undefined,
+    requestHandoff: () => channel?.postMessage("handoff"),
+    snapshot: game.snapshot,
+    accept: game.accept,
+    access: mode => {
+      game.setAccess(mode);
+      if (mode === "writer") void requestPersistence(window.navigator.storage);
+    },
+    warning: game.warn,
+  });
+  if (channel) channel.addEventListener("message", event => {
+    if (event.data === "handoff") progress.receiveHandoff();
   });
   const clock = activeClock(() => performance.now(), () => document.hidden, game.advance);
-  document.addEventListener("visibilitychange", clock.reset);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) progress.save();
+    clock.reset();
+  });
+  window.addEventListener("storage", event => {
+    if (event.key === SAVE_KEY) progress.diskChanged();
+  });
+  window.addEventListener("pagehide", progress.close);
+  window.addEventListener("pageshow", event => {
+    if (event.persisted) void progress.start();
+  });
+  void progress.start();
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", game.redrawScene);
   setInterval(clock.tick, STEP_SECONDS * MILLISECONDS_PER_SECOND);
+  setInterval(progress.save, AUTOSAVE_MS);
   if (game.hasCanvas) {
     const draw = (time: number) => {
       game.sceneFrame(time);

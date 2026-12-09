@@ -3,15 +3,16 @@ import { buy, buyMax } from "../core/buildings";
 import { canAfford, costOf } from "../core/cost";
 import {
   BUILDINGS, BUILDING_NAMES, DISCARD_PERCENTS, HYDRATION_SCALE, JOB_REQUIREMENTS, MAX_HYDRATION, MIN_HYDRATION,
-  PERCENT_SCALE, RESEARCH, RESEARCH_NAMES, WORKER_JOBS, WORK_REVEAL_FLOUR, type Job, type Tab,
+  PERCENT_SCALE, RESEARCH, RESEARCH_NAMES, SAVE_MAX_BYTES, WORKER_JOBS, WORK_REVEAL_FLOUR, type Job, type Tab,
 } from "../core/data";
 import { formatAmount, formatCost, type NumberStyle } from "../core/format";
 import { assign, idleCells } from "../core/jobs";
 import { buyResearch, buyTreatise, hasResearch, treatiseCost, treatisesUnlocked } from "../core/research";
 import { isShown, visibleTabs } from "../core/reveal";
-import { exportText, importText } from "../core/save";
+import { exportText, importText, serialise } from "../core/save";
 import type { GameState, ResourceName } from "../core/state";
 import { step } from "../core/step";
+import type { Access } from "./progress";
 import { JAR_HEIGHT, JAR_WIDTH, jarTimeline, makeJarPainter } from "./scene";
 import { appearanceLabels, buildingBenefits, jobDescriptions, jobLabels, researchBenefits,
   resourceLabels, resourceSources, tabLabels, text } from "./text";
@@ -24,6 +25,11 @@ interface GameOptions {
   appearance?: Appearance;
   saveAppearance?: (appearance: Appearance) => void;
   sceneMode?: () => { hidden: boolean; reduced: boolean };
+  manageProgress?: boolean;
+  takeOver?: () => Promise<boolean>;
+  importProgress?: (state: GameState) => Promise<boolean>;
+  noteExport?: () => void;
+  exportStatus?: () => string;
 }
 
 function element<K extends keyof HTMLElementTagNameMap>(tag: K, label?: string, className?: string): HTMLElementTagNameMap[K] {
@@ -57,6 +63,8 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
   let tabsKey = "";
   let sceneKey = "";
   let updatePanel: (() => void)[] = [];
+  let access: Access = options.manageProgress ? "starting" : "writer";
+  const canPlay = () => access === "writer" || access === "manual";
 
   root.classList.add("game");
   root.dataset.theme = appearance;
@@ -83,7 +91,16 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
   panel.setAttribute("role", "tabpanel");
   const status = element("p", undefined, "status");
   status.setAttribute("role", "status");
-  controls.append(tabs, panel, status);
+  const warning = element("p", undefined, "status");
+  warning.setAttribute("role", "status");
+  warning.setAttribute("aria-label", text.save);
+  const accessNotice = element("p", undefined, "access-notice");
+  const accessText = element("span");
+  const takeOver = element("button", text.playHere);
+  takeOver.type = "button";
+  takeOver.addEventListener("click", () => act(async () => await options.takeOver?.() ? text.activeHere : text.unavailableWriter));
+  accessNotice.append(accessText, takeOver);
+  controls.append(accessNotice, tabs, panel, status, warning);
   layout.append(scene, controls);
   root.replaceChildren(heading, layout);
 
@@ -96,19 +113,32 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
     updatePanel.push(update);
   }
 
-  function act(action: () => string) {
-    try {
-      status.textContent = action();
-    } catch (error) {
+  function act(action: () => string | Promise<string>) {
+    const report = (error: unknown) => {
       status.textContent = text.actionFailed(error instanceof Error ? error.message : String(error));
+    };
+    try {
+      const result = action();
+      if (typeof result === "string") status.textContent = result;
+      else void result.then(message => { status.textContent = message; render(); }).catch(report);
+    } catch (error) {
+      report(error);
     }
     render();
   }
 
-  function button(label: string, action: () => string, primary = false) {
+  function button(label: string, action: () => string | Promise<string>, primary = false, changesProgress = true) {
     const control = element("button", label, primary ? "primary" : undefined);
     control.type = "button";
-    control.addEventListener("click", () => act(action));
+    if (changesProgress) {
+      control.addEventListener("click", () => act(() => canPlay() ? action() : text.readOnly));
+      watch(() => {
+        if (canPlay()) control.removeAttribute("aria-disabled");
+        else control.setAttribute("aria-disabled", "true");
+      });
+    } else {
+      control.addEventListener("click", () => act(action));
+    }
     return control;
   }
 
@@ -179,13 +209,16 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
       const description = element("p", jobDescriptions[job], "detail");
       const controls = element("div", undefined, "item-controls");
       input.setAttribute("aria-label", jobLabels[job]);
-      const apply = () => input.value !== "" && assign(state, job, input.valueAsNumber)
-        ? text.assigned(jobLabels[job]) : text.assignmentRefused;
+      const apply = () => {
+        if (input.value !== "" && assign(state, job, input.valueAsNumber)) return text.assigned(jobLabels[job]);
+        return text.assignmentRefused;
+      };
       input.addEventListener("keydown", event => {
-        if (event.key === "Enter") act(apply);
+        if (event.key === "Enter" && canPlay()) act(apply);
       });
       controls.append(input, button(text.assign(jobLabels[job]), apply));
       watch(() => {
+        input.disabled = !canPlay();
         if (document.activeElement !== input) input.value = String(job === "guard" ? state.guardTarget : state.jobs[job]);
       });
       row.append(label, description, controls);
@@ -201,10 +234,11 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
       slider.step = String(PERCENT_SCALE / HYDRATION_SCALE);
       const value = element("output");
       slider.addEventListener("input", () => {
-        setHydration(state, slider.valueAsNumber / PERCENT_SCALE);
+        if (canPlay()) setHydration(state, slider.valueAsNumber / PERCENT_SCALE);
         render();
       });
       watch(() => {
+        slider.disabled = !canPlay();
         slider.value = String(Math.round(state.hydration * PERCENT_SCALE));
         value.textContent = `${slider.value}%`;
       });
@@ -302,19 +336,47 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
     saveText.rows = 5;
     saveField.append(saveText);
     const saveActions = element("div", undefined, "item-controls");
+    const backupNote = element("p", undefined, "detail");
+    watch(() => { backupNote.textContent = options.exportStatus?.() ?? text.exportReminder; });
+    function openSave(value: string): string | Promise<string> {
+      const incoming = importText(value);
+      if (!incoming.ok) return text.importFailed(incoming.problem);
+      if (options.importProgress) {
+        return options.importProgress(incoming.state).then(opened => opened ? text.imported : text.unavailableWriter);
+      }
+      state = incoming.state;
+      lastFeed = Math.max(lastFeed, state.feedTimes.at(-1) ?? 0);
+      return text.imported;
+    }
     saveActions.append(button(text.export, () => {
       saveText.value = exportText(state);
       saveText.focus();
       saveText.select();
+      options.noteExport?.();
       return text.exported;
-    }), button(text.import, () => {
-      const incoming = importText(saveText.value);
-      if (!incoming.ok) return text.importFailed(incoming.problem);
-      state = incoming.state;
-      lastFeed = Math.max(lastFeed, state.feedTimes.at(-1) ?? 0);
-      return text.imported;
-    }));
-    panel.append(element("p", text.saveHint), saveField, saveActions);
+    }, false, false), button(text.import, () => openSave(saveText.value), false, false), button(text.downloadSave, () => {
+      const file = new Blob([serialise(state)], { type: "application/json" });
+      const url = URL.createObjectURL(file);
+      const download = element("a");
+      download.href = url;
+      download.download = "levain-save.json";
+      download.click();
+      setTimeout(() => URL.revokeObjectURL(url), 0);
+      options.noteExport?.();
+      return text.downloaded;
+    }, false, false));
+    const uploadLabel = element("label", text.uploadSave, "setting");
+    const upload = element("input");
+    upload.type = "file";
+    upload.accept = ".json,text/plain,application/json";
+    upload.addEventListener("change", () => {
+      const file = upload.files?.item(0);
+      if (!file) return;
+      upload.value = "";
+      act(async () => file.size > SAVE_MAX_BYTES ? text.fileTooLarge : openSave(await file.text()));
+    });
+    uploadLabel.append(upload);
+    panel.append(element("p", text.saveHint), saveField, saveActions, uploadLabel, backupNote);
   }
 
   function fridgePanel() {
@@ -374,6 +436,10 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
   }
 
   function render() {
+    root.dataset.access = access;
+    accessNotice.hidden = access === "writer";
+    takeOver.hidden = access !== "reader";
+    accessText.textContent = access === "reader" ? text.readOnly : access === "manual" ? text.manualSaves : text.waitingForWriter;
     const open = visibleTabs(state);
     if (!open.includes(selected)) selected = "Jar";
     renderTabs(open);
@@ -404,5 +470,21 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
 
   render();
   sceneFrame(0);
-  return { advance: (seconds: number) => { step(state, seconds); render(); }, redrawScene, sceneFrame, hasCanvas: timeline !== null };
+  return {
+    advance(seconds: number) {
+      if (!canPlay()) return;
+      step(state, seconds);
+      render();
+    },
+    snapshot: () => state,
+    accept(incoming: GameState) {
+      state = incoming;
+      lastFeed = Math.max(lastFeed, state.feedTimes.at(-1) ?? 0);
+      panelKey = selected === "Settings" ? `${selected}/${state.research.join("/")}` : "";
+      render();
+    },
+    setAccess(mode: Access) { access = mode; render(); },
+    warn(message: string) { warning.textContent = message; },
+    redrawScene, sceneFrame, hasCanvas: timeline !== null,
+  };
 }

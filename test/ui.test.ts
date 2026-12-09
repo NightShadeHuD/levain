@@ -9,6 +9,7 @@ let browser: Window;
 
 beforeEach(() => {
   browser = new Window({ url: "http://127.0.0.1/" });
+  vi.stubGlobal("window", browser);
   vi.stubGlobal("document", browser.document);
   vi.stubGlobal("HTMLElement", browser.HTMLElement);
   vi.stubGlobal("HTMLCanvasElement", browser.HTMLCanvasElement);
@@ -177,6 +178,36 @@ test("ui: the browser restores appearance and supplies real Feed time", async ()
   expect(saved.state.feedTimes).toEqual([Math.floor(performance.timeOrigin + 321)]);
 });
 
+test("save: the browser autosaves and shows when a backup is due", async () => {
+  vi.useFakeTimers();
+  vi.resetModules();
+  const now = 1_800_000_000_000;
+  vi.spyOn(performance, "now").mockReturnValue(now - performance.timeOrigin);
+  const backupTime = now - 7 * 24 * 60 * 60 * 1000;
+  localStorage.setItem("levain.lastExport", String(backupTime));
+  const request = vi.fn(async (_name, _options, run) => run({ name: "levain.writer", mode: "exclusive" }));
+  Object.defineProperty(browser.navigator, "locks", { value: { request } });
+  vi.stubGlobal("BroadcastChannel", class { addEventListener() {} });
+  const app = root();
+  app.id = "app";
+  await import("../src/main");
+  expect(app.dataset.access).toBe("writer");
+  control(app, "Feed the jar").click();
+  await vi.advanceTimersByTimeAsync(29_999);
+  expect(localStorage.getItem("levain.save")).toBeNull();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(JSON.parse(localStorage.getItem("levain.save")!)).toMatchObject({
+    saveCounter: 1, lastSeenMs: now, resources: { flour: 5 },
+  });
+  control(app, "Settings").click();
+  expect(app.textContent).toContain(`Last export: ${new Date(backupTime).toLocaleDateString()}. Export a backup this week.`);
+  control(app, "Export save").click();
+  expect(localStorage.getItem("levain.lastExport")).toBe(String(now));
+  expect(app.textContent).not.toContain("Export a backup this week.");
+  window.dispatchEvent(new Event("pagehide"));
+  expect(JSON.parse(localStorage.getItem("levain.save")!).saveCounter).toBe(2);
+});
+
 test("scene: no canvas, the game still runs", () => {
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
   const app = root();
@@ -188,4 +219,26 @@ test("scene: no canvas, the game still runs", () => {
   game.advance(0.1);
   expect(state.ticks).toBe(1);
   expect(state.resources.flour).toBe(5);
+});
+
+test("save: a read-only tab never steps the game", () => {
+  const app = root();
+  const state = newGame(1);
+  const game = mountGame(app, { state, now: () => 1000, manageProgress: true });
+  game.setAccess("reader");
+  expect(app.textContent).toContain("This tab is read-only");
+  expect(control(app, "Play here").hidden).toBe(false);
+  control(app, "Feed the jar").click();
+  game.advance(10);
+  expect(state.ticks).toBe(0);
+  expect(state.resources.flour).toBe(0);
+  control(app, "Settings").click();
+  control(app, "Export save").click();
+  expect(importText(app.querySelector("textarea")!.value)).toEqual({ ok: true, state });
+  game.setAccess("writer");
+  control(app, "Jar").click();
+  control(app, "Feed the jar").click();
+  game.advance(0.1);
+  expect(state.resources.flour).toBe(5);
+  expect(state.ticks).toBe(1);
 });

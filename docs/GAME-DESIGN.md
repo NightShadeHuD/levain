@@ -372,13 +372,12 @@ completed, an arrangement stays completed even if the loaves move, and its rewar
 ## 11 Saving
 
 - The game saves to `localStorage` every 30 s, when the tab is hidden, and before the page closes.
-- **One tab at a time:** a running game writes a heartbeat to storage every 5 s. A second tab that sees a
-  heartbeat younger than 15 s opens read-only, says "Levain is open in another tab", and offers "Play here"
-  (which takes over; the other tab turns read-only when it sees the new heartbeat). A tab never writes over
-  a save whose save counter is higher than its own.
+- **One tab at a time:** a running game holds an exclusive browser lock. A second tab opens read-only,
+  says "Levain is open in another tab", and offers "Play here". The writer saves before yielding the lock.
+  A tab never writes over a save whose save counter is higher than its own. Browsers without the lock can
+  play and transfer saves manually.
 - **Keeping the save safe:** the game asks the browser for persistent storage once. Settings shows when
-  the last export was made, and reminds the player to export once a week. The reminder notes that some
-  browsers (Safari) clear a site's storage after 7 days without a visit.
+  the last export was made, and reminds the player to export once a week. Browser storage can be cleared.
 - **Export:** as text and as a downloaded `.json` file. **Import:** text or file. A bad import changes
   nothing and says what is wrong. A save from a newer version is refused, not guessed at.
 - Storage that is full or blocked shows a warning; the game keeps running.
