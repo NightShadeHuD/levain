@@ -23,19 +23,19 @@ finding**: say so, do not reconcile it silently.
 ## 3. Current state
 
 ```
-REVISION:   T-15 done at 7f239cb, 2026-12-09
-SUITE:      107 passed, 0 failed, 0 skipped (tracked floor 107)
-GATES:      19 of 25 passed, 6 unconfigured, all 8 T-15 breaks caught. See SPEC §5 for the command.
+REVISION:   T-16 done at decf1a6, 2026-12-09
+SUITE:      115 passed, 0 failed, 0 skipped (tracked floor 115)
+GATES:      19 of 25 passed, 6 unconfigured, all 6 T-16 breaks caught. See SPEC §5 for the command.
 CREW:       Codex builds and self-reviews. Record the review in the crew log.
-NEXT:       T-16 (Heritage and Memory). Write its brief before coding.
-NOT DONE:   T-16 and later rows.
+NEXT:       T-17 (pacing bot and early balance). Write its brief before coding.
+NOT DONE:   T-17 and later rows. The Heritage purchase panel and Memory choices are T-18.
 ```
 
 ## 4. Next action
 
 ```
-T-16: add Heritage upgrades and validate Memory selections as complete research prerequisite sets.
-Verify costs, unlock thresholds and starting conditions after a bake.
+T-17: model the feed-to-bake path using only normal game actions and fixed ticks.
+Capture the current economy before tuning and record the reproducible pacing results.
 Safety: keep the existing tests and floor protection. Every configured gate must reach a verdict.
 ```
 
