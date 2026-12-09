@@ -1,7 +1,7 @@
 # Kilo notes
 
 What happened in each Kilo Code session: gate runs, mistakes, what was lost at compaction, how the handoff
-held up, and lessons. Newest at the bottom. These notes are data for improving agent-scaffold, so write
+held up, and lessons. Newest at the bottom. These notes are data for improving the gate scaffold, so write
 what actually happened, including what went wrong.
 
 Each entry:
@@ -16,7 +16,7 @@ Each entry:
 ```
 
 ### 2026-11-25 T-1: skeleton, by the main agent (Claude), not Kilo
-**What happened:** Vite, TypeScript and Vitest set up; the seeded generator, the core purity test and the no-network test written; agent-scaffold installed and configured.
+**What happened:** Vite, TypeScript and Vitest set up; the seeded generator, the core purity test and the no-network test written; the gate scaffold installed and configured.
 **Models:** Claude Opus 5.5.
 
 ### 2026-11-25 T-2: number format and costs, the first crew-built task
@@ -32,7 +32,7 @@ receipt written: artifacts/gates-receipt verified at b57d84b
 ```
 **Went wrong:**
 - The engineer could not read its own brief: the path docs/briefs/T-2.md kept arriving truncated (docs\bri) through both bash and read. Cause unknown; pasting the content into the resumed task worked.
-- Gates 6 and 7 could not judge: their isolated test runs call the junit count adapter from the scaffold's own copy, and .git/agent-scaffold/copy/tests/adapters/junit.py does not exist on this machine. The baseline run predates any code change, so that path was never exercised before T-2. It is a local agent-scaffold install gap, not a T-2 defect; the run exits 0 either way (CNJ is counted as skipped, not passed).
+- Gates 6 and 7 could not judge: their isolated test runs call the junit count adapter from the scaffold's own copy, and the scaffold's private copy (tests/adapters/junit.py) does not exist on this machine. The baseline run predates any code change, so that path was never exercised before T-2. It is a local scaffold install gap, not a T-2 defect; the run exits 0 either way (CNJ is counted as skipped, not passed).
 - The first officer could not run tests/token-tally.py or list tests/: the edit guard refused both (pattern *tests\*). The crew-log token columns are therefore unmeasured (-), and model/effort are the harness defaults (unpinned, not visible from this session).
 **Lesson:**
 - A gate that cannot judge is a finding, not a failure: record where the answer is unavailable, and let the run's own exit status do the talking.

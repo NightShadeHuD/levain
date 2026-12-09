@@ -6,7 +6,7 @@ Levain is a small, deep idle game that runs in the browser: a civilization rises
 starter. The player is the Hand that feeds it. The design, with every formula, starting constant and edge case, is
 `docs/GAME-DESIGN.md` (version 2). This file says what counts as done, and in what order to build it.
 
-It is open source (MIT). It is built by agents working under agent-scaffold, mostly by Kilo Code on
+It is open source (MIT). It is built by agents working under a gate scaffold, mostly by Kilo Code on
 local models, so every task is small and names the tests that settle it.
 
 ## 2. Scope
@@ -177,7 +177,7 @@ src/core/             the game rules. Pure TypeScript: no DOM, no clock, no Math
 src/ui/               the page: DOM panels and the jar canvas
   text.ts             every piece of text the player reads
 src/main.ts           wires the clock and the page to the core
-tests/                agent-scaffold's checks (do not edit by hand)
+tests/                the gate scaffold's checks (do not edit by hand)
 test/                 the game's tests, *.test.ts
 sim/                  the pacing bot (npm run sim)
 ```
@@ -231,7 +231,7 @@ row's State when it changes. Strike a dropped task through with the reason, and 
 
 | Task | Phase | What it builds | Criteria | Decisions | State |
 |---|---|---|---|---|---|
-| T-1 | 0 Foundations | Vite, TypeScript and Vitest skeleton; the seeded generator and its test; the core purity test; agent-scaffold gates configured. **Risk: low.** | AC-1, AC-2, AC-3, AC-4, AC-5 | D-1, D-2, D-5 | done at `0068502` |
+| T-1 | 0 Foundations | Vite, TypeScript and Vitest skeleton; the seeded generator and its test; the core purity test; the gate scaffold configured. **Risk: low.** | AC-1, AC-2, AC-3, AC-4, AC-5 | D-1, D-2, D-5 | done at `0068502` |
 | T-2 | 0 Foundations | `format.ts` (design section 17's table) and `cost.ts` (single cost, cost of n, most affordable n). **Risk: low.** | AC-6, AC-7, AC-58 | D-4, D-7 | done at `aee98d9` |
 | T-2b | 0 Foundations | Fix T-2's rounding: amounts down and costs up at three significant figures in every form; tests made top-level so the gates find them (brief docs/briefs/T-2b.md). **Risk: medium.** | AC-6, AC-7, AC-58 | D-4, D-7 | done at `3859cc8` |
 | T-3 | 0 Foundations | `GameState`, `newGame(seed)`, `step(state, seconds)`, the Feed action, and the guard test against NaN, Infinity and negatives. **Risk: medium.** | AC-8, AC-9, AC-13, AC-56, AC-77 | D-2, D-3 | ☐ |

@@ -3,7 +3,7 @@
 > **This file is the tiebreaker.** Where it conflicts with anything else, it wins. Read it in full at the
 > start of every session.
 >
-> §0, §I, §J and §K are agent-scaffold's method, copied from its template. §A to §H are Levain's own rules.
+> §0, §I, §J and §K are the gate scaffold's method, copied from its template. §A to §H are Levain's own rules.
 > Every rule has a *Why* and a *Check*.
 
 ---
