@@ -1,4 +1,4 @@
-import { FEED_MAX_PER_SECOND, RESOURCE_NAMES, SAVE_VERSION, STARTING_CELLS, STARTING_FLOUR_CAP, STEP_MICROS, VALUE_CAP, WORKER_JOBS, type WorkerJob } from "./data";
+import { BUILDING_NAMES, FEED_MAX_PER_SECOND, RESOURCE_NAMES, SAVE_VERSION, STARTING_CELLS, STARTING_FLOUR_CAP, STEP_MICROS, VALUE_CAP, WORKER_JOBS, type BuildingName, type WorkerJob } from "./data";
 import { makeRng, type Rng } from "./rng";
 
 export type ResourceName = typeof RESOURCE_NAMES[number];
@@ -17,12 +17,17 @@ export interface GameState {
   research: string[];
   jobs: Record<WorkerJob, number>;
   guardTarget: number;
+  buildings: Record<BuildingName, number>;
   feedTimes: number[];
   tallies: { devotion: number; thought: number; valour: number };
 }
 
 export function emptyJobs(): GameState["jobs"] {
   return { miller: 0, ponderer: 0, enzymer: 0, fermenter: 0, sourer: 0 };
+}
+
+export function emptyBuildings(): GameState["buildings"] {
+  return Object.fromEntries(BUILDING_NAMES.map(name => [name, 0])) as GameState["buildings"];
 }
 
 export function workerCount(state: GameState): number {
@@ -45,6 +50,7 @@ export function newGame(seed: number): GameState {
     research: [],
     jobs: emptyJobs(),
     guardTarget: 0,
+    buildings: emptyBuildings(),
     feedTimes: [],
     tallies: { devotion: 0, thought: 0, valour: 0 },
   };
@@ -67,6 +73,9 @@ export function assertPlayableState(state: GameState): void {
   }
   if (!Number.isSafeInteger(workerCount(state))) throw new RangeError("Invalid total worker count");
   if (!Number.isSafeInteger(state.guardTarget) || state.guardTarget < 0) throw new RangeError("Invalid guard target");
+  for (const name of BUILDING_NAMES) {
+    if (!Number.isSafeInteger(state.buildings[name]) || state.buildings[name] < 0) throw new RangeError(`Invalid ${name} count`);
+  }
 
   if (state.cells > state.housing) throw new RangeError("cells exceed housing");
   if (state.resources.flour > state.flourCap || state.resources.sugar > state.flourCap) {

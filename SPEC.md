@@ -241,7 +241,7 @@ row's State when it changes. Strike a dropped task through with the reason, and 
 | T-4 | 0 Foundations | Saving: serialise, load, export, import, the version field, the migration list. **Risk: medium.** | AC-10, AC-11, AC-12, AC-74 | D-6 | done at `ce6aa35` |
 | T-5 | 1 One batch | Cells, growth and housing. **Risk: low.** | AC-14 | D-3, D-7 | done at `31700b1` |
 | T-6 | 1 One batch | Jobs: assign, unassign, rates, inputs and migration of saved assignments. **Risk: medium.** | AC-15, AC-16, AC-76, AC-55 | D-6, D-7 | done at `4c9604f` |
-| T-7 | 1 One batch | Buildings: buy one, buy most affordable, effects. **Risk: low.** | AC-17, AC-59 | D-7 | ☐ |
+| T-7 | 1 One batch | Buildings: buy one, buy most affordable, effects and migration of building counts. **Risk: medium.** | AC-17, AC-59 | D-6, D-7 | ☐ |
 | T-8 | 1 One batch | Research: the table, prerequisites, unlock flags. **Risk: low.** | AC-18 | D-7 | ☐ |
 | T-31 | 1 One batch | Hydration and Discard (design 4.4, 4.6). **Risk: low.** | AC-60, AC-61 | D-7 | ☐ |
 | T-34 | 1 One batch | Treatises (design 4.7). **Risk: low.** | AC-68 | D-7 | ☐ |

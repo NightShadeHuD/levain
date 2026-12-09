@@ -1,0 +1,17 @@
+{
+  "version": 2,
+  "saveCounter": 4,
+  "lastSeenMs": 25000,
+  "rng": { "state": 2 },
+  "ticks": 250,
+  "carryMicros": 50000,
+  "resources": { "flour": 20, "sugar": 0, "rise": 0, "tang": 0, "murmurs": 0, "crackers": 0 },
+  "cells": 10,
+  "housing": 10,
+  "flourCap": 500,
+  "research": [],
+  "jobs": { "miller": 2, "ponderer": 1, "enzymer": 0, "fermenter": 0, "sourer": 0 },
+  "guardTarget": 0,
+  "feedTimes": [],
+  "tallies": { "devotion": 0, "thought": 0, "valour": 0 }
+}

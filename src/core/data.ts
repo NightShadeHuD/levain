@@ -8,7 +8,7 @@ export const SCIENTIFIC_START_EXPONENT = 3;
 export const VALUE_CAP = 1e300;
 export const MIN_GROWING_PRICE_FACTOR = 1.1;
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 export const SAVE_MAX_BYTES = 512 * 1024;
 export const MAX_RNG_STATE = 0xffff_ffff;
 export const RESOURCE_NAMES = ["flour", "sugar", "rise", "tang", "murmurs", "crackers"] as const;
@@ -44,3 +44,28 @@ export const FERMENTER_RISE_PER_SECOND = 0.3;
 export const SOURER_SUGAR_PER_SECOND = 0.3;
 export const SOURER_TANG_PER_SECOND = 0.2;
 export const MURMURS_PER_THOUGHT = 10;
+
+type BuildingEffect = "housing" | "flourCap" | "miller" | "ponderer" | "jobs" | "guardHP";
+export interface BuildingDefinition {
+  research: string;
+  costs: readonly { resource: typeof RESOURCE_NAMES[number]; base: number }[];
+  factor: number;
+  effect: { kind: BuildingEffect; value: number };
+}
+
+export const BUILDINGS = {
+  Bubble: { research: "Fermentation", costs: [{ resource: "rise", base: 10 }], factor: 1.15, effect: { kind: "housing", value: 5 } },
+  Pantry: { research: "Fermentation", costs: [{ resource: "rise", base: 30 }], factor: 1.15, effect: { kind: "flourCap", value: 500 } },
+  "Bran Mill": { research: "Grinding Stones", costs: [{ resource: "rise", base: 60 }], factor: 1.15, effect: { kind: "miller", value: 0.25 } },
+  Archive: { research: "Writing in Foam", costs: [{ resource: "rise", base: 200 }], factor: 1.15, effect: { kind: "ponderer", value: 0.20 } },
+  "Warm Spot": { research: "Levain Build", costs: [{ resource: "rise", base: 100 }], factor: 1.4, effect: { kind: "jobs", value: 1.1 } },
+  "Gluten Hall": { research: "Gluten Weaving", costs: [{ resource: "rise", base: 150 }], factor: 1.15, effect: { kind: "housing", value: 25 } },
+  "Acid Bastion": { research: "Acid Wall", costs: [{ resource: "tang", base: 400 }], factor: 1.15, effect: { kind: "guardHP", value: 0.10 } },
+  "Crumb Cathedral": {
+    research: "Open Crumb", costs: [{ resource: "rise", base: 3000 }, { resource: "tang", base: 500 }],
+    factor: 1.15, effect: { kind: "housing", value: 120 },
+  },
+} satisfies Record<string, BuildingDefinition>;
+
+export type BuildingName = keyof typeof BUILDINGS;
+export const BUILDING_NAMES = Object.keys(BUILDINGS) as BuildingName[];

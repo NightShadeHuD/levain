@@ -117,3 +117,14 @@ Self-review found that a signed-zero assignment could produce state the codec wo
 19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
   6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
 ```
+
+### 2026-12-09 T-7: buy buildings and apply their effects
+
+Single and bulk buys share the same settlement. Payment checks both Cathedral resources before debiting either. Housing, Pantry caps and production effects apply to the existing game tick. Save version 3 adds building counts and restores both older fixtures.
+
+Self-review checked the two-resource refusal, repeated payment parity, capacity and rate changes, and the v2 migration. `SUITE_TIMEOUT=15 PLANTED_SECONDS=full bash tests/gates.sh --breaks-from docs/briefs/T-7.md` reported `40 tests, 40 executed, 0 failed, 0 skipped` and caught the four T-7 mutations.
+
+```text
+19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
+  6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
+```

@@ -1,5 +1,5 @@
-import { AUTOLYSE_RESEARCH, FEED_MAX_PER_SECOND, FEED_WINDOW_MS, JOB_REQUIREMENTS, MAX_RNG_STATE, RESOURCE_NAMES, SAVE_MAX_BYTES, SAVE_VERSION, VALUE_CAP, WORKER_JOBS } from "./data";
-import { assertPlayableState, emptyJobs, workerCount, type GameState } from "./state";
+import { AUTOLYSE_RESEARCH, BUILDINGS, BUILDING_NAMES, FEED_MAX_PER_SECOND, FEED_WINDOW_MS, JOB_REQUIREMENTS, MAX_RNG_STATE, RESOURCE_NAMES, SAVE_MAX_BYTES, SAVE_VERSION, VALUE_CAP, WORKER_JOBS } from "./data";
+import { assertPlayableState, emptyBuildings, emptyJobs, workerCount, type GameState } from "./state";
 
 type Fields = Record<string, unknown>;
 type LoadResult = { ok: true; state: GameState } | { ok: false; problem: string };
@@ -7,11 +7,18 @@ type Migration = (old: Fields) => Fields;
 
 const V1_SAVE_FIELDS = ["version", "saveCounter", "lastSeenMs", "rng", "ticks", "carryMicros", "resources",
   "cells", "housing", "flourCap", "research", "feedTimes", "tallies"];
-const SAVE_FIELDS = [...V1_SAVE_FIELDS, "jobs", "guardTarget"];
-const MIGRATIONS = new Map<number, Migration>([[1, old => {
-  checkFields(old, "", V1_SAVE_FIELDS);
-  return { ...old, version: 2, jobs: emptyJobs(), guardTarget: 0 };
-}]]);
+const V2_SAVE_FIELDS = [...V1_SAVE_FIELDS, "jobs", "guardTarget"];
+const SAVE_FIELDS = [...V2_SAVE_FIELDS, "buildings"];
+const MIGRATIONS = new Map<number, Migration>([
+  [1, old => {
+    checkFields(old, "", V1_SAVE_FIELDS);
+    return { ...old, version: 2, jobs: emptyJobs(), guardTarget: 0 };
+  }],
+  [2, old => {
+    checkFields(old, "", V2_SAVE_FIELDS);
+    return { ...old, version: 3, buildings: emptyBuildings() };
+  }],
+]);
 const TALLY_FIELDS = ["devotion", "thought", "valour"];
 const MAX_BASE64_LENGTH = 4 * Math.ceil(SAVE_MAX_BYTES / 3);
 
@@ -59,7 +66,8 @@ function counterList(value: unknown, field: string): number[] {
 
 function readResearch(value: unknown): string[] {
   if (!Array.isArray(value)) throw new TypeError("research must be a list");
-  const known = new Set<string>([AUTOLYSE_RESEARCH, ...Object.values(JOB_REQUIREMENTS)]);
+  const known = new Set<string>([AUTOLYSE_RESEARCH, ...Object.values(JOB_REQUIREMENTS),
+    ...Object.values(BUILDINGS).map(building => building.research)]);
   const seen = new Set<string>();
   for (const entry of value) {
     if (typeof entry !== "string" || !known.has(entry)) {
@@ -94,6 +102,10 @@ function readState(root: Fields): GameState {
   checkFields(jobFields, "jobs.", WORKER_JOBS);
   const jobs = emptyJobs();
   for (const job of WORKER_JOBS) jobs[job] = counter(jobFields[job], `jobs.${job}`);
+  const buildingFields = object(root.buildings, "buildings");
+  checkFields(buildingFields, "buildings.", BUILDING_NAMES);
+  const buildings = emptyBuildings();
+  for (const name of BUILDING_NAMES) buildings[name] = counter(buildingFields[name], `buildings.${name}`);
 
   const state: GameState = {
     version: SAVE_VERSION,
@@ -109,6 +121,7 @@ function readState(root: Fields): GameState {
     research: readResearch(root.research),
     jobs,
     guardTarget: counter(root.guardTarget, "guardTarget"),
+    buildings,
     feedTimes: counterList(root.feedTimes, "feedTimes"),
     tallies: {
       devotion: amount(tallies.devotion, "tallies.devotion"),

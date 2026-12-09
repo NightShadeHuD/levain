@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { feed } from "../src/core/actions";
+import { buy } from "../src/core/buildings";
 import { SAVE_MAX_BYTES } from "../src/core/data";
 import { nextFloat } from "../src/core/rng";
 import { deserialise, exportText, importText, serialise } from "../src/core/save";
@@ -16,6 +17,8 @@ test("save: round trip gives an identical state", () => {
   state.jobs.enzymer = 1;
   state.guardTarget = 20;
   state.resources.tang = 5.25;
+  state.resources.rise = 30;
+  expect(buy(state, "Pantry")).toBe(true);
   step(state, 0.15);
   feed(state, 6000);
   nextFloat(state.rng);
@@ -51,16 +54,26 @@ test("save: every old version migrates", () => {
   step(expected, 30);
   for (let time = 30000; time < 30007; time += 1) feed(expected, time);
   expect(deserialise(fixture)).toEqual({ ok: true, state: expected });
+  const v2 = readFileSync(new URL("./fixtures/save-v2.json", import.meta.url), "utf8");
+  const priorJobs = newGame(2);
+  priorJobs.saveCounter = 4;
+  priorJobs.lastSeenMs = 25000;
+  priorJobs.ticks = 250;
+  priorJobs.carryMicros = 50000;
+  priorJobs.resources.flour = 20;
+  priorJobs.jobs.miller = 2;
+  priorJobs.jobs.ponderer = 1;
+  expect(deserialise(v2)).toEqual({ ok: true, state: priorJobs });
   expect(deserialise('{"version":0}')).toEqual({ ok: false, problem: "version must be positive" });
 });
 
 test("save: a newer version is refused", () => {
   const active = newGame(8);
-  const newer = { ...active, version: 3, futureField: true };
+  const newer = { ...active, version: 4, futureField: true };
   const before = structuredClone(active);
   expect(importText(JSON.stringify(newer))).toEqual({
     ok: false,
-    problem: "Made by a newer version of Levain (3); this is version 2",
+    problem: "Made by a newer version of Levain (4); this is version 3",
   });
   expect(active).toEqual(before);
 });
