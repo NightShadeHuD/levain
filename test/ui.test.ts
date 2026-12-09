@@ -345,3 +345,75 @@ test("doctrine: the Jar previews beliefs before the Chronicle records them", () 
   control(app, "Symbiosis").click();
   expect(state.resources.murmurs).toBe(0);
 });
+
+test("fridge: guard assignment and gear work in the Fridge", () => {
+  const app = root();
+  const state = newGame(1);
+  state.research.push("Diastase", "Fermentation", "Symbiosis", "Acid Wall");
+  state.revealed.push("Fridge");
+  state.resources.tang = 20;
+  state.jobs.miller = 5;
+  const game = mountGame(app, { state, now: () => 1000 });
+  control(app, "Fridge").click();
+  const input = app.querySelector<HTMLInputElement>("#job-guard")!;
+  input.value = "6";
+  control(app, "Assign Guard target").click();
+  expect(app.textContent).toContain("5 idle cells available for a guard target of 6.");
+  expect(app.querySelector('progress[aria-label="Mold HP"]')?.getAttribute("aria-valuetext")).toBe("600 / 600 HP");
+  expect(app.textContent).toContain("20 Tang");
+  expect(app.textContent).toContain("Attack per second 6 → 6.6");
+  control(app, "Buy Acid Spears").click();
+  expect(state.resources.tang).toBe(0);
+  expect(state.fridge.gear["Acid Spears"]).toBe(1);
+  expect(control(app, "Buy Acid Spears").disabled).toBe(true);
+  input.value = "5";
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  game.advance(0.1);
+  expect(app.querySelector('progress[aria-label="Squad HP"]')?.getAttribute("aria-valuetext")).toBe("48 / 50 HP");
+  expect(app.textContent).toContain("5 guards fighting at 5.5 attack per second.");
+});
+
+test("fridge: a forced march appears only when the squad can use it", () => {
+  const app = root();
+  const state = newGame(1);
+  state.research.push("Acid Wall");
+  state.revealed.push("Fridge");
+  state.guardTarget = 2;
+  Object.assign(state.fridge, { losses: 3, lastLoss: { attack: 3, maxHp: 30 }, restTicks: 1 });
+  const game = mountGame(app, { state, now: () => 1000 });
+  control(app, "Fridge").click();
+  const march = control(app, "Order one march");
+  expect(march.hidden).toBe(true);
+  game.advance(0.1);
+  expect(march.hidden).toBe(false);
+  march.click();
+  expect(state.fridge.squad?.guards).toBe(2);
+  expect(state.fridge.overrideUsed).toBe(true);
+  expect(march.hidden).toBe(true);
+  game.advance(11);
+  expect(march.hidden).toBe(true);
+  expect(state.fridge.squad).toBeNull();
+});
+
+test("away: the return card lists everything", () => {
+  const app = root();
+  const state = newGame(1);
+  state.research.push("Diastase", "Fermentation", "Symbiosis", "Acid Wall");
+  state.lastSeenMs = 100_000;
+  state.guardTarget = 5;
+  Object.assign(state.fridge, { jar: 10, moldHp: 0.1 });
+  const game = mountGame(app, { state, now: () => 1000 });
+  expect(app.querySelector('[aria-labelledby="away-title"]')).toBeNull();
+  game.observe(220_000);
+  const card = app.querySelector('[aria-labelledby="away-title"]')!;
+  expect(card.querySelector("h2")?.textContent).toBe("Back from the fridge");
+  const labels = Array.from(card.querySelectorAll("dt, dd"), node => node.textContent);
+  expect(labels).toEqual(["Time counted", "2m", "Flavor made", "2", "Flour", "5", "Rise", "5", "Tang", "5", "Shelves cleared", "1", "Guards lost", "0"]);
+  control(app, "Fridge").click();
+  expect(card.isConnected).toBe(true);
+  control(app, "Dismiss summary").click();
+  expect(card.isConnected).toBe(false);
+  expect(document.activeElement).toBe(control(app, "Fridge"));
+  game.observe(220_001);
+  expect(card.isConnected).toBe(false);
+});

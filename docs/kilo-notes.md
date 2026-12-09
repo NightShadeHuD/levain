@@ -269,3 +269,16 @@ The first full gate found that the visible long-gap callback lacked an independe
 19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
   6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
 ```
+
+### 2026-12-09 T-14: play the Fridge and read the return summary
+
+The Fridge shows both health bars, guard availability and morale. Its guard entry uses the Work control. Gear shows the exact price and projected stats on hover, with a short display alongside each purchase.
+
+Chrome rendered a two-minute return and restored keyboard focus on dismissal. I set the guard target to 160, bought Acid Spears level 4 and found no horizontal overflow at 390 × 844. I inspected that dark Fridge view and the light 1280 × 900 return and combat view.
+
+`SUITE_TIMEOUT=15 PLANTED_SECONDS=full bash tests/gates.sh --breaks-from docs/briefs/T-14.md` reported `98 tests, 98 executed, 0 failed, 0 skipped` and caught all three T-14 mutations.
+
+```text
+19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
+  6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
+```

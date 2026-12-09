@@ -58,6 +58,11 @@ body { margin: 0; }
 .status:empty { margin: 0; }
 .access-notice { margin-block: 0 var(--space-lg); }
 .access-notice button { margin-inline-start: var(--space-xs); }
+.return-card { margin-block-end: var(--space-lg); padding: var(--space-sm); background: var(--surface); border-radius: var(--radius); }
+.return-card h2 { margin-block-end: var(--space-sm); }
+.game progress { inline-size: 100%; accent-color: var(--accent); }
+.game progress + .detail { margin-block: var(--space-xxs) var(--space-sm); }
+.game .combat-gear-heading { margin-block-start: var(--space-lg); }
 .game button[aria-disabled="true"] { opacity: 0.38; cursor: default; }
 .starter-line { margin-block: var(--space-xl) 0; }
 .item { padding-block: var(--space-sm); border-block-start: 1px solid var(--line); }

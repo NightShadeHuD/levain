@@ -1,14 +1,15 @@
 import { discard, feed, setHydration } from "../core/actions";
-import { observeTime } from "../core/away";
+import { observeTime, type AwaySummary } from "../core/away";
 import { buy, buyMax } from "../core/buildings";
 import { canAfford, costOf } from "../core/cost";
 import {
-  BAKE_ELIGIBLE_SHELF, BUILDINGS, BUILDING_NAMES, DISCARD_PERCENTS, DOCTRINE_PREVIEW_TICK, HYDRATION_SCALE, JOB_REQUIREMENTS, MAX_HYDRATION, MIN_HYDRATION,
-  PERCENT_SCALE, RESEARCH, RESEARCH_NAMES, SAVE_MAX_BYTES, WORKER_JOBS, WORK_REVEAL_FLOUR, type Job, type Tab,
+  BAKE_ELIGIBLE_SHELF, BUILDINGS, BUILDING_NAMES, DISCARD_PERCENTS, DOCTRINE_PREVIEW_TICK, GEAR_NAMES, HYDRATION_SCALE, JOB_REQUIREMENTS, MAX_HYDRATION, MIN_HYDRATION,
+  MORALE_STRENGTH_FACTOR, PERCENT_SCALE, RESEARCH, RESEARCH_NAMES, RESOURCE_NAMES, SAVE_MAX_BYTES, SECONDS_PER_MINUTE,
+  STEP_SECONDS, VALUE_CAP, WORKER_JOBS, WORK_REVEAL_FLOUR, type Job, type Tab,
 } from "../core/data";
 import { projectedDoctrine } from "../core/doctrine";
 import { formatAmount, formatCost, type NumberStyle } from "../core/format";
-import { mayBake } from "../core/fridge";
+import { buyGear, gearCost, mayBake, mayOverrideMorale, moldStats, moraleAllows, overrideMorale, proposedSquad } from "../core/fridge";
 import { assign, idleCells } from "../core/jobs";
 import { buyResearch, buyTreatise, hasResearch, researchCost, treatiseCost, treatisesUnlocked } from "../core/research";
 import { isShown, unlockedTrials, visibleTabs } from "../core/reveal";
@@ -86,6 +87,20 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
     scene.append(element("p", text.noCanvas, "scene-fallback"));
   }
   const controls = element("div", undefined, "game-controls");
+  const returnCard = element("section", undefined, "return-card");
+  const returnTitle = element("h2", text.returnTitle);
+  returnTitle.id = "away-title";
+  returnCard.setAttribute("aria-labelledby", returnTitle.id);
+  const returnMetrics = element("dl", undefined, "metrics");
+  let latestReturn: AwaySummary | null = null;
+  const dismiss = element("button", text.dismissReturn);
+  dismiss.type = "button";
+  dismiss.addEventListener("click", () => {
+    latestReturn = null;
+    returnCard.remove();
+    tabs.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
+  });
+  returnCard.append(returnTitle, returnMetrics, dismiss);
   const tabs = element("div", undefined, "tabs");
   tabs.setAttribute("role", "tablist");
   tabs.setAttribute("aria-label", text.navigation);
@@ -108,6 +123,12 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
   root.replaceChildren(heading, layout);
 
   const amount = (value: number) => formatAmount(value, style);
+  function detailedAmount(value: number) {
+    if (value >= 1000) return amount(value);
+    const hundredths = Math.floor(value * 100);
+    const rounded = hundredths / 100 > value ? (hundredths - 1) / 100 : hundredths / 100;
+    return rounded.toLocaleString("en-US", { maximumFractionDigits: 2 });
+  }
   const priceText = (price: number | null, resource: ResourceName) => price === null
     ? text.outOfReach
     : `${formatCost(price, style)} ${resourceLabels[resource]}`;
@@ -166,6 +187,31 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
     metric(list, resourceLabels[resource], () => state.resources[resource], resourceSources[resource]);
   }
 
+  function showReturn(summary: AwaySummary) {
+    latestReturn = summary;
+    if (!returnCard.isConnected) tabs.before(returnCard);
+    const seconds = Math.floor(summary.countedSeconds);
+    const hours = Math.floor(seconds / SECONDS_PER_MINUTE ** 2);
+    const minutes = Math.floor(seconds / SECONDS_PER_MINUTE) % SECONDS_PER_MINUTE;
+    const remaining = seconds % SECONDS_PER_MINUTE;
+    const duration = [hours && `${hours}h`, minutes && `${minutes}m`, remaining && `${remaining}s`].filter(Boolean).join(" ");
+    function row(label: string, value: string, exact: string) {
+      const reading = element("dd", value);
+      reading.title = exact;
+      returnMetrics.append(element("dt", label), reading);
+    }
+    returnMetrics.replaceChildren();
+    row(text.timeCounted, duration, `${summary.countedSeconds} s`);
+    row(text.flavorMade, detailedAmount(summary.flavorMade), String(summary.flavorMade));
+    for (const resource of RESOURCE_NAMES) {
+      const gain = summary.resourceGains[resource];
+      if (gain !== undefined) row(resourceLabels[resource], detailedAmount(gain), String(gain));
+    }
+    if (summary.cellsGained > 0) row(text.cellsGained, detailedAmount(summary.cellsGained), String(summary.cellsGained));
+    row(text.shelvesCleared, amount(summary.shelvesCleared), String(summary.shelvesCleared));
+    row(text.guardsLost, amount(summary.guardsLost), String(summary.guardsLost));
+  }
+
   function jarPanel() {
     const stats = element("dl", undefined, "metrics");
     resourceMetric(stats, "flour");
@@ -197,6 +243,33 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
     panel.append(stats, feedButton, goal, firstFeed, beliefs);
   }
 
+  function assignmentRow(job: Job) {
+    const row = element("div", undefined, "item");
+    const label = element("label", jobLabels[job], "job-label");
+    const input = element("input");
+    input.type = "number";
+    input.min = "0";
+    input.step = "1";
+    label.htmlFor = input.id = `job-${job}`;
+    const description = element("p", jobDescriptions[job], "detail");
+    const controls = element("div", undefined, "item-controls");
+    input.setAttribute("aria-label", jobLabels[job]);
+    const apply = () => {
+      if (input.value !== "" && assign(state, job, input.valueAsNumber)) return text.assigned(jobLabels[job]);
+      return text.assignmentRefused;
+    };
+    input.addEventListener("keydown", event => {
+      if (event.key === "Enter" && canPlay()) act(apply);
+    });
+    controls.append(input, button(text.assign(jobLabels[job]), apply));
+    watch(() => {
+      input.disabled = !canPlay();
+      if (document.activeElement !== input) input.value = String(job === "guard" ? state.guardTarget : state.jobs[job]);
+    });
+    row.append(label, description, controls);
+    return row;
+  }
+
   function workPanel() {
     const stats = element("dl", undefined, "metrics");
     metric(stats, text.idle, () => idleCells(state), text.idleSource);
@@ -205,31 +278,7 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
     const jobs: readonly Job[] = [...WORKER_JOBS, "guard"];
     for (const job of jobs) {
       const permission = JOB_REQUIREMENTS[job];
-      if (permission && !hasResearch(state, permission)) continue;
-      const row = element("div", undefined, "item");
-      const label = element("label", jobLabels[job], "job-label");
-      const input = element("input");
-      input.type = "number";
-      input.min = "0";
-      input.step = "1";
-      label.htmlFor = input.id = `job-${job}`;
-      const description = element("p", jobDescriptions[job], "detail");
-      const controls = element("div", undefined, "item-controls");
-      input.setAttribute("aria-label", jobLabels[job]);
-      const apply = () => {
-        if (input.value !== "" && assign(state, job, input.valueAsNumber)) return text.assigned(jobLabels[job]);
-        return text.assignmentRefused;
-      };
-      input.addEventListener("keydown", event => {
-        if (event.key === "Enter" && canPlay()) act(apply);
-      });
-      controls.append(input, button(text.assign(jobLabels[job]), apply));
-      watch(() => {
-        input.disabled = !canPlay();
-        if (document.activeElement !== input) input.value = String(job === "guard" ? state.guardTarget : state.jobs[job]);
-      });
-      row.append(label, description, controls);
-      panel.append(row);
+      if (!permission || hasResearch(state, permission)) panel.append(assignmentRow(job));
     }
 
     if (hasResearch(state, "Hydration")) {
@@ -337,6 +386,7 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
     }));
     panel.append(selectField(text.numbers, { suffix: text.suffix, scientific: text.scientific }, style, choice => {
       style = choice;
+      if (latestReturn) showReturn(latestReturn);
       render();
     }));
     const saveField = element("label", text.save, "setting");
@@ -388,14 +438,72 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
   }
 
   function fridgePanel() {
-    const waiting = element("p");
+    const location = element("h3");
+    const mold = element("progress");
+    mold.setAttribute("aria-label", text.moldHealth);
+    const moldReading = element("p", undefined, "detail");
+    const squadBar = element("progress");
+    squadBar.setAttribute("aria-label", text.squadHealth);
+    const squadReading = element("p", undefined, "detail");
+    const fight = element("p");
+    const march = button(text.orderMarch, () => overrideMorale(state) ? text.marchOrdered : text.marchUnavailable);
     const banked = element("p");
-    watch(() => { waiting.textContent = text.waitingGuards(amount(idleCells(state)), amount(state.guardTarget)); });
     watch(() => {
-      banked.hidden = state.fridge.bankedMother === 0;
-      banked.textContent = text.bankedMother(amount(state.fridge.bankedMother));
+      const { fridge, guardTarget } = state;
+      const enemy = moldStats(fridge.shelf, fridge.jar);
+      location.textContent = text.placeInFridge(fridge.shelf, fridge.jar, text.moldKinds[enemy.kind]);
+      mold.max = enemy.hp;
+      mold.value = fridge.moldHp;
+      const moldValue = text.health(amount(fridge.moldHp), amount(enemy.hp));
+      moldReading.textContent = `${text.moldHealth} · ${moldValue}`;
+      mold.setAttribute("aria-valuetext", moldValue);
+      moldReading.title = text.health(String(fridge.moldHp), String(enemy.hp));
+      const squad = fridge.squad;
+      squadBar.hidden = squadReading.hidden = squad === null;
+      if (squad) {
+        squadBar.max = squad.maxHp;
+        squadBar.value = squad.hp;
+        const squadValue = text.health(amount(squad.hp), amount(squad.maxHp));
+        squadReading.textContent = `${text.squadHealth} · ${squadValue}`;
+        squadBar.setAttribute("aria-valuetext", squadValue);
+        squadReading.title = text.health(String(squad.hp), String(squad.maxHp));
+      }
+      const last = fridge.lastLoss;
+      if (fridge.moldHp === 0) fight.textContent = text.completeFridge;
+      else if (squad) fight.textContent = text.squadFighting(amount(squad.guards), detailedAmount(squad.attack));
+      else if (guardTarget === 0) fight.textContent = text.setGuardTarget;
+      else if (fridge.restTicks > 0) fight.textContent = text.squadRecovering(amount(fridge.restTicks * STEP_SECONDS));
+      else if (last && !moraleAllows(fridge, proposedSquad(state))) {
+        fight.textContent = text.moraleBlocked(amount(Math.min(VALUE_CAP, last.attack * last.maxHp * MORALE_STRENGTH_FACTOR)));
+      } else fight.textContent = text.waitingGuards(amount(idleCells(state)), amount(guardTarget));
+      fight.title = squad ? text.squadFighting(String(squad.guards), String(squad.attack)) : fight.textContent;
+      march.hidden = !mayOverrideMorale(state);
+      banked.hidden = fridge.bankedMother === 0;
+      banked.textContent = text.bankedMother(amount(fridge.bankedMother));
     });
-    panel.append(waiting, banked);
+    panel.append(location, mold, moldReading, squadBar, squadReading, fight, march, banked,
+      assignmentRow("guard"), element("h3", text.gear, "combat-gear-heading"));
+    for (const gear of GEAR_NAMES) {
+      const item = element("div", undefined, "item");
+      const buyControl = button(text.buyGear(gear), () => buyGear(state, gear) ? text.gearBought(gear) : text.insufficient);
+      const preview = element("p", undefined, "detail");
+      const price = element("p", undefined, "detail");
+      watch(() => {
+        const levels = state.fridge.gear;
+        const current = proposedSquad(state);
+        const next = proposedSquad(state, { ...levels, [gear]: levels[gear] + 1 });
+        const stat = gear === "Acid Spears" ? "attack" : "maxHp";
+        const label = stat === "attack" ? text.guardAttack : text.guardMaximum;
+        preview.textContent = text.gearAtLevel(amount(levels[gear]), detailedAmount(current[stat]), detailedAmount(next[stat]), label);
+        preview.title = text.gearAtLevel(String(levels[gear]), String(current[stat]), String(next[stat]), label);
+        const cost = gearCost(state, gear);
+        price.textContent = priceText(cost, "tang");
+        price.title = `${cost ?? text.outOfReach} ${resourceLabels.tang}`;
+        buyControl.disabled = !canAfford(state.resources.tang, cost);
+      });
+      item.append(buyControl, price, preview);
+      panel.append(item);
+    }
   }
 
   function bakePanel() {
@@ -515,6 +623,7 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
     observe(nowMs: number) {
       if (!canPlay()) return null;
       const summary = observeTime(state, nowMs);
+      if (summary) showReturn(summary);
       render();
       return summary;
     },
@@ -526,6 +635,8 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
     snapshot: () => state,
     accept(incoming: GameState) {
       state = incoming;
+      latestReturn = null;
+      returnCard.remove();
       lastFeed = Math.max(lastFeed, state.feedTimes.at(-1) ?? 0);
       panelKey = selected === "Settings" ? `${selected}/${state.research.join("/")}` : "";
       render();

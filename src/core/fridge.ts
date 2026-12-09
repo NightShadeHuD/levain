@@ -59,13 +59,13 @@ export function buyGear(state: GameState, gear: Gear): boolean {
   return true;
 }
 
-export function proposedSquad(state: GameState): Squad {
+export function proposedSquad(state: GameState, gear = state.fridge.gear): Squad {
   const guards = state.guardTarget;
   if (guards === 0) return { guards, attack: 0, maxHp: 0, hp: 0 };
   const attack = Math.min(VALUE_CAP, guards * GUARD_BASE_ATTACK * researchMultiplier(state, "Scoring")
-    * doctrineFactor(state, "guardAttack") * doctrineFactor(state, "jobs") * GEAR_MULTIPLIER ** state.fridge.gear["Acid Spears"]);
+    * doctrineFactor(state, "guardAttack") * doctrineFactor(state, "jobs") * GEAR_MULTIPLIER ** gear["Acid Spears"]);
   const maxHp = Math.min(VALUE_CAP, guards * GUARD_BASE_HP * researchMultiplier(state, "Lamination")
-    * guardBuildingHpMultiplier(state) * GEAR_MULTIPLIER ** state.fridge.gear["Crust Shields"]);
+    * guardBuildingHpMultiplier(state) * GEAR_MULTIPLIER ** gear["Crust Shields"]);
   return { guards, attack, maxHp, hp: maxHp };
 }
 
@@ -75,22 +75,36 @@ export function moraleAllows(fridge: FridgeState, squad: Squad): boolean {
   return (squad.attack / last.attack) * (squad.maxHp / last.maxHp) >= MORALE_STRENGTH_FACTOR;
 }
 
-function recruit(state: GameState, override = false): boolean {
+function candidate(state: GameState): Squad | null {
   const { fridge, guardTarget: guards } = state;
-  if (fridge.squad || fridge.restTicks > 0 || fridge.moldHp === 0 || guards === 0 || guards > idleCells(state)) return false;
-  if (!hasResearch(state, FRIDGE_RESEARCH)) return false;
-  const squad = proposedSquad(state);
-  const allowed = moraleAllows(fridge, squad);
-  if (override && (allowed || fridge.overrideUsed || guards < MIN_OVERRIDE_GUARDS)) return false;
-  if (!override && !allowed) return false;
-  if (override) fridge.overrideUsed = true;
-  fridge.squad = squad;
-  return true;
+  if (fridge.squad || fridge.restTicks > 0 || fridge.moldHp === 0 || guards === 0 || guards > idleCells(state)) return null;
+  if (!hasResearch(state, FRIDGE_RESEARCH)) return null;
+  return proposedSquad(state);
+}
+
+function recruit(state: GameState): void {
+  const squad = candidate(state);
+  if (squad && moraleAllows(state.fridge, squad)) state.fridge.squad = squad;
+}
+
+function forcedSquad(state: GameState): Squad | null {
+  const squad = candidate(state);
+  if (!squad || state.fridge.overrideUsed || squad.guards < MIN_OVERRIDE_GUARDS || moraleAllows(state.fridge, squad)) return null;
+  return squad;
+}
+
+export function mayOverrideMorale(state: GameState): boolean {
+  return forcedSquad(state) !== null;
 }
 
 export function overrideMorale(state: GameState): boolean {
   assertPlayableState(state);
-  return recruit(state, true);
+  const squad = forcedSquad(state);
+  if (!squad) return false;
+  const { fridge } = state;
+  fridge.overrideUsed = true;
+  fridge.squad = squad;
+  return true;
 }
 
 function clearJar(state: GameState, squad: Squad): void {
