@@ -55,6 +55,7 @@ test("save: every old version migrates", () => {
   const expected = newGame(1);
   step(expected, 30);
   for (let time = 30000; time < 30007; time += 1) feed(expected, time);
+  expected.devotionBursts = 7;
   expect(deserialise(fixture)).toEqual({ ok: true, state: expected });
   const v2 = readFileSync(new URL("./fixtures/save-v2.json", import.meta.url), "utf8");
   const priorJobs = newGame(2);
@@ -165,6 +166,17 @@ test("save: version 7 recovers cleared shelf milestones and base Mother", () => 
   const corrupt = JSON.parse(v7);
   corrupt.fridge.shelf = Number.MAX_SAFE_INTEGER;
   expect(deserialise(JSON.stringify(corrupt))).toEqual({ ok: false, problem: "Invalid fridge shelf" });
+});
+
+test("save: version 8 restores a mature batch doctrine", () => {
+  const v8 = readFileSync(new URL("./fixtures/save-v8.json", import.meta.url), "utf8");
+  const loaded = deserialise(v8);
+  if (!loaded.ok) throw new Error(loaded.problem);
+  expect(loaded.state.devotionBursts).toBe(15);
+  expect(loaded.state.doctrine).toBe("The Hand Provides");
+  loaded.state.tallies.thought = 30;
+  expect(deserialise(serialise(loaded.state))).toEqual(loaded);
+  expect(deserialise(JSON.stringify({ ...loaded.state, doctrine: null }))).toEqual({ ok: false, problem: "Doctrine does not match batch time" });
 });
 
 test("save: a newer version is refused", () => {

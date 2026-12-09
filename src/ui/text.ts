@@ -1,4 +1,18 @@
-import type { BuildingName, Job, ResearchName, Tab } from "../core/data";
+import { DOCTRINE_FACTORS, PERCENT_SCALE, type BuildingName, type Doctrine, type DoctrineEffect, type Job, type ResearchName, type Tab } from "../core/data";
+
+const doctrineEffectLabels: Record<DoctrineEffect, string> = {
+  feed: "Feed", flour: "Flour", murmurs: "Murmurs", researchCost: "Research cost",
+  guardAttack: "Guard attack", growth: "Growth", tang: "Tang", jobs: "Job output and guard attack",
+};
+
+function describeDoctrine(doctrine: Doctrine): string {
+  return Object.entries(DOCTRINE_FACTORS[doctrine]).map(([effect, factor]) => {
+    const label = doctrineEffectLabels[effect as DoctrineEffect];
+    if (effect === "feed") return `${label} ×${factor}`;
+    const delta = Math.round((factor - 1) * PERCENT_SCALE);
+    return `${label} ${delta >= 0 ? "+" : "−"}${Math.abs(delta)}%`;
+  }).join(", ");
+}
 
 export const text = {
   title: "Levain",
@@ -9,6 +23,8 @@ export const text = {
   full: "The jar is full of flour.",
   feedWait: "Give the flour a moment to settle.",
   firstFeed: "The cells call you the Hand.",
+  doctrinePreview: (doctrine: Doctrine) => `The cells lean toward ${doctrine}. ${describeDoctrine(doctrine)}.`,
+  doctrineSettled: (doctrine: Doctrine) => `The cells chose ${doctrine}. ${describeDoctrine(doctrine)}.`,
   workGoal: (amount: string, target: string) => `${amount} of ${target} flour to open Work`,
   noCanvas: "The jar picture is unavailable. You can still play using the panels.",
   cells: "Cells",

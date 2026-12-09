@@ -1,4 +1,5 @@
 import { canAfford, costOf } from "./cost";
+import { doctrineFactor } from "./doctrine";
 import { BUILDINGS, RESEARCH, RESEARCH_MULTIPLIERS, RESEARCH_NAMES, TREATISE_BASE, TREATISE_FACTOR, TREATISE_OUTPUT, VALUE_CAP, type ResearchName } from "./data";
 import { assertPlayableState, type GameState } from "./state";
 import { recordResearchReveal } from "./reveal";
@@ -11,10 +12,16 @@ export function researchMultiplier(state: GameState, name: keyof typeof RESEARCH
   return hasResearch(state, name) ? RESEARCH_MULTIPLIERS[name] : 1;
 }
 
+export function researchCost(state: GameState, name: ResearchName) {
+  const { cost } = RESEARCH[name];
+  return { resource: cost.resource, amount: cost.amount * doctrineFactor(state, "researchCost") };
+}
+
 export function buyResearch(state: GameState, name: ResearchName): boolean {
   assertPlayableState(state);
   if (!Object.hasOwn(RESEARCH, name) || hasResearch(state, name)) return false;
-  const { requires, cost } = RESEARCH[name];
+  const { requires } = RESEARCH[name];
+  const cost = researchCost(state, name);
   if (requires && !hasResearch(state, requires)) return false;
   if (!canAfford(state.resources[cost.resource], cost.amount)) return false;
 

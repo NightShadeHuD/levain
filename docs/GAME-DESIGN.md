@@ -194,16 +194,20 @@ compounding, at `20,000 × 1.5^n` murmurs. They reset at a bake.
 
 ### 4.8 Doctrines: the cells' beliefs
 
-The cells keep three tallies during a batch: **Devotion** (feeds clicked), **Thought** (murmurs made ÷ 10)
-and **Valour** (jars cleared × 5). At 15 minutes of batch time, the highest tally becomes the batch's
-doctrine, announced in the Chronicle. It lasts until the bake.
+The cells keep three tallies during a batch: **Devotion** (a successful Feed after at least one second
+without a successful Feed), **Thought** (murmurs made ÷ 10) and **Valour** (jars cleared × 5). Rapid feeds
+still add flour. At the end of the tick that reaches 15 minutes, a tally wins if it is more than 10%
+above the runner-up. The result is announced in the Chronicle and lasts until the bake.
 
 | Doctrine | Arises from | Bonus | Drawback |
 |---|---|---|---|
 | The Hand Provides | Devotion | Feed ×5, flour +20% | murmurs −25% |
 | Glass Philosophy | Thought | murmurs +50%, research −10% cost | guard attack −15% |
 | The Acid Creed | Valour | guard attack +30%, tang +20% | growth −20% |
-| The Middle Rise | no tally leads the next by 10% | +10% to every job | none |
+| The Middle Rise | the lead is 10% or less | worker outputs and guard attack +10% | none |
+
+Resource bonuses apply to job outputs. Feed applies both its action and flour bonuses. Growth changes
+before sugar is shared and combat applies a new doctrine's attack bonus when the next squad forms.
 
 The first bake under each doctrine opens a Chronicle page and a Crumb Shot. A batch baked before 15 minutes
 has no doctrine. From 10 minutes on, the Jar tab shows which way the cells are leaning, so a player can

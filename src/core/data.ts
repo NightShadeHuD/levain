@@ -8,7 +8,7 @@ export const SCIENTIFIC_START_EXPONENT = 3;
 export const VALUE_CAP = 1e300;
 export const MIN_GROWING_PRICE_FACTOR = 1.1;
 
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 9;
 export const SAVE_MAX_BYTES = 512 * 1024;
 export const MAX_RNG_STATE = 0xffff_ffff;
 export const RESOURCE_NAMES = ["flour", "sugar", "rise", "tang", "murmurs", "crackers"] as const;
@@ -29,6 +29,18 @@ export const FEED_FLOUR = 5;
 export const AUTOLYSE_MULTIPLIER = 2;
 export const AUTOLYSE_RESEARCH = "Autolyse";
 export const BONUS_MIN_FACTOR = 0.1;
+export const DOCTRINE_PREVIEW_TICK = 10 * 60 / STEP_SECONDS;
+export const DOCTRINE_FINISH_TICK = 15 * 60 / STEP_SECONDS;
+export const DOCTRINE_LEAD_FACTOR = 1.1;
+export const DOCTRINE_NAMES = ["The Hand Provides", "Glass Philosophy", "The Acid Creed", "The Middle Rise"] as const;
+export type Doctrine = typeof DOCTRINE_NAMES[number];
+export type DoctrineEffect = "feed" | "flour" | "murmurs" | "researchCost" | "guardAttack" | "tang" | "growth" | "jobs";
+export const DOCTRINE_FACTORS: Record<Doctrine, Partial<Record<DoctrineEffect, number>>> = {
+  "The Hand Provides": { feed: 5, flour: 1.2, murmurs: 0.75 },
+  "Glass Philosophy": { murmurs: 1.5, researchCost: 0.9, guardAttack: 0.85 },
+  "The Acid Creed": { guardAttack: 1.3, tang: 1.2, growth: 0.8 },
+  "The Middle Rise": { jobs: 1.1 },
+};
 
 export const GROWTH_RATE = 0.05;
 export const BIRTH_SUGAR = 0.2;

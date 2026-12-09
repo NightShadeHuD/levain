@@ -266,3 +266,26 @@ test("fridge: the Bake tab shows its goal until the batch can bake", () => {
   control(app, "Trials").click();
   expect(panel.textContent).toContain("Available trials: Rye, Salt, Hot Kitchen, Whole Grain.");
 });
+
+test("doctrine: the Jar previews beliefs before the Chronicle records them", () => {
+  const app = root();
+  const state = newGame(1);
+  state.research.push("Diastase", "Fermentation", "Writing in Foam");
+  state.tallies.thought = 10;
+  state.resources.murmurs = 108;
+  state.revealed.push("Murmurs");
+  state.ticks = 5_999;
+  const game = mountGame(app, { state, now: () => 1000 });
+  expect(app.textContent).not.toContain("The cells lean toward");
+  game.advance(0.1);
+  expect(app.textContent).toContain("The cells lean toward Glass Philosophy.");
+  expect(app.textContent).toContain("Research cost −10%");
+  game.advance(300);
+  expect(app.textContent).toContain("The cells chose Glass Philosophy.");
+  control(app, "Chronicle").click();
+  expect(app.textContent).toContain("The cells chose Glass Philosophy.");
+  control(app, "Murmurs").click();
+  expect(control(app, "Symbiosis").disabled).toBe(false);
+  control(app, "Symbiosis").click();
+  expect(state.resources.murmurs).toBe(0);
+});

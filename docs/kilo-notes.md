@@ -241,3 +241,16 @@ Version 8 recovers base Mother and shelf milestones from version 7. Version 7 co
 19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
   6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
 ```
+
+### 2026-12-09 T-32: preview and lock a batch doctrine
+
+The Jar previews the current doctrine and its effects from minute 10. The result locks after production and combat on tick 9,000 and appears in the Chronicle. A lead of exactly 10% yields The Middle Rise. Rapid feeds add flour but give one Devotion credit per burst.
+
+Version 9 carries the locked result and the Devotion credits. A version 8 save keeps its historical raw Feed tally as credits and chooses immediately if the batch already reached minute 15. The version 1 test still checks the whole migrated state and now includes that legacy credit count.
+
+`SUITE_TIMEOUT=15 PLANTED_SECONDS=full bash tests/gates.sh --breaks-from docs/briefs/T-32.md` reported `84 tests, 84 executed, 0 failed, 0 skipped` and caught all seven T-32 mutations.
+
+```text
+19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
+  6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
+```

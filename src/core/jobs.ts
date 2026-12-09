@@ -5,6 +5,7 @@ import {
   SOURER_SUGAR_PER_SECOND, SOURER_TANG_PER_SECOND, STEP_SECONDS, TANG_HYDRATION_BASE, VALUE_CAP, WORKER_JOBS, type Job,
 } from "./data";
 import { applyGrowth, requestGrowth } from "./growth";
+import { doctrineFactor } from "./doctrine";
 import { hasResearch, researchMultiplier, treatiseMultiplier } from "./research";
 import { recordFlour, recordMurmurs } from "./reveal";
 import { assertPlayableState, committedGuards, workerCount, type GameState } from "./state";
@@ -42,7 +43,7 @@ export function fitJobs(state: GameState): void {
 
 function shareSugar(state: GameState, warmth: number, outputBonus: number): void {
   const { jobs, resources } = state;
-  const growth = requestGrowth(state, idleCells(state), state.hydration);
+  const growth = requestGrowth(state, idleCells(state), state.hydration * doctrineFactor(state, "growth"));
   const fermenterInput = Math.min(VALUE_CAP, jobs.fermenter * FERMENTER_SUGAR_PER_SECOND * STEP_SECONDS * warmth);
   const sourerInput = Math.min(VALUE_CAP, jobs.sourer * SOURER_SUGAR_PER_SECOND * STEP_SECONDS * warmth);
   const total = growth.sugar + fermenterInput + sourerInput;
@@ -54,19 +55,19 @@ function shareSugar(state: GameState, warmth: number, outputBonus: number): void
   applyGrowth(state, growth, share);
   const tangMult = TANG_HYDRATION_BASE - state.hydration;
   resources.rise = Math.min(VALUE_CAP, resources.rise + fermenterInput * share * (FERMENTER_RISE_PER_SECOND / FERMENTER_SUGAR_PER_SECOND) * state.hydration * outputBonus);
-  resources.tang = Math.min(VALUE_CAP, resources.tang + sourerInput * share * (SOURER_TANG_PER_SECOND / SOURER_SUGAR_PER_SECOND) * tangMult * outputBonus);
+  resources.tang = Math.min(VALUE_CAP, resources.tang + sourerInput * share * (SOURER_TANG_PER_SECOND / SOURER_SUGAR_PER_SECOND) * tangMult * outputBonus * doctrineFactor(state, "tang"));
 }
 
 export function runJobsTick(state: GameState): void {
   fitJobs(state);
   const { jobs, resources } = state;
   const warmth = Math.min(VALUE_CAP, warmSpotMultiplier(state) * researchMultiplier(state, "Stretch and Fold"));
-  const outputBonus = treatiseMultiplier(state);
+  const outputBonus = Math.min(VALUE_CAP, treatiseMultiplier(state) * doctrineFactor(state, "jobs"));
   const mill = 1 + state.buildings["Bran Mill"] * BUILDINGS["Bran Mill"].effect.value;
   const archive = 1 + state.buildings.Archive * BUILDINGS.Archive.effect.value;
-  resources.flour = Math.min(VALUE_CAP, resources.flour + jobs.miller * MILLER_FLOUR_PER_SECOND * STEP_SECONDS * warmth * mill * outputBonus);
+  resources.flour = Math.min(VALUE_CAP, resources.flour + jobs.miller * MILLER_FLOUR_PER_SECOND * STEP_SECONDS * warmth * mill * outputBonus * doctrineFactor(state, "flour"));
   recordFlour(state, Math.min(resources.flour, state.flourCap));
-  const murmurs = Math.min(VALUE_CAP, jobs.ponderer * PONDERER_MURMURS_PER_SECOND * STEP_SECONDS * warmth * archive * outputBonus);
+  const murmurs = Math.min(VALUE_CAP, jobs.ponderer * PONDERER_MURMURS_PER_SECOND * STEP_SECONDS * warmth * archive * outputBonus * doctrineFactor(state, "murmurs"));
   resources.murmurs = Math.min(VALUE_CAP, resources.murmurs + murmurs);
   recordMurmurs(state, murmurs);
   state.tallies.thought = Math.min(VALUE_CAP, state.tallies.thought + murmurs / MURMURS_PER_THOUGHT);

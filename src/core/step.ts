@@ -1,4 +1,5 @@
 import { MAX_ADVANCE_SECONDS, MICROS_PER_SECOND, STEP_MICROS } from "./data";
+import { settleDoctrine } from "./doctrine";
 import { runFridgeTick } from "./fridge";
 import { runJobsTick } from "./jobs";
 import { updateReveal } from "./reveal";
@@ -21,6 +22,7 @@ export function step(state: GameState, seconds: number): void {
     runJobsTick(state);
     runFridgeTick(state);
     state.ticks += 1;
+    settleDoctrine(state);
   }
   state.carryMicros = elapsed % STEP_MICROS;
   updateReveal(state);

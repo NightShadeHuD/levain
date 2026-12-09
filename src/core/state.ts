@@ -1,8 +1,8 @@
 import {
-  BUILDING_NAMES, DEFAULT_HYDRATION, FEED_MAX_PER_SECOND, GEAR_NAMES, HYDRATION_SCALE, JARS_PER_SHELF,
+  BUILDING_NAMES, DEFAULT_HYDRATION, DOCTRINE_NAMES, FEED_MAX_PER_SECOND, GEAR_NAMES, HYDRATION_SCALE, JARS_PER_SHELF,
   MAX_FRIDGE_SHELF, MAX_HYDRATION, MIN_HYDRATION, MOLD_BASE_HP, MORALE_LOSSES, RESOURCE_NAMES,
   SAVE_VERSION, SQUAD_REST_TICKS, STARTING_CELLS, STARTING_FLOUR_CAP, STARTING_TABS, STEP_MICROS,
-  VALUE_CAP, WORKER_JOBS, type BuildingName, type Gear, type Tab, type WorkerJob,
+  VALUE_CAP, WORKER_JOBS, type BuildingName, type Doctrine, type Gear, type Tab, type WorkerJob,
 } from "./data";
 import { makeRng, type Rng } from "./rng";
 
@@ -47,6 +47,8 @@ export interface GameState {
   revealed: Tab[];
   feedTimes: number[];
   tallies: { devotion: number; thought: number; valour: number };
+  devotionBursts: number;
+  doctrine: Doctrine | null;
 }
 
 export function emptyJobs(): GameState["jobs"] {
@@ -99,6 +101,8 @@ export function newGame(seed: number): GameState {
     revealed: [...STARTING_TABS],
     feedTimes: [],
     tallies: { devotion: 0, thought: 0, valour: 0 },
+    devotionBursts: 0,
+    doctrine: null,
   };
 }
 
@@ -156,6 +160,9 @@ export function assertPlayableState(state: GameState): void {
   assertAmount(state.housing, "housing");
   assertAmount(state.flourCap, "flourCap");
   for (const [name, value] of Object.entries(state.tallies)) assertAmount(value, `tallies.${name}`);
+  assertAmount(state.devotionBursts, "devotionBursts");
+  if (state.devotionBursts > state.tallies.devotion) throw new RangeError("Devotion credits exceed successful Feeds");
+  if (state.doctrine !== null && !DOCTRINE_NAMES.includes(state.doctrine)) throw new RangeError("Unknown doctrine");
   for (const job of WORKER_JOBS) {
     if (!Number.isSafeInteger(state.jobs[job]) || state.jobs[job] < 0) throw new RangeError(`Invalid ${job} count`);
   }

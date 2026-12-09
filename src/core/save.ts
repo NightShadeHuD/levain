@@ -1,4 +1,5 @@
-import { BUILDING_NAMES, DEFAULT_HYDRATION, FEED_MAX_PER_SECOND, FEED_WINDOW_MS, FRIDGE_RESEARCH, GEAR_NAMES, JOB_REQUIREMENTS, MAX_FRIDGE_SHELF, MAX_RNG_STATE, MOLD_BASE_HP, MOTHER_FIRST_SHELF, RESEARCH, RESOURCE_NAMES, SAVE_MAX_BYTES, SAVE_VERSION, STARTING_TABS, TABS, VALUE_CAP, WORKER_JOBS, type ResearchName, type Tab } from "./data";
+import { BUILDING_NAMES, DEFAULT_HYDRATION, DOCTRINE_FINISH_TICK, DOCTRINE_NAMES, FEED_MAX_PER_SECOND, FEED_WINDOW_MS, FRIDGE_RESEARCH, GEAR_NAMES, JOB_REQUIREMENTS, MAX_FRIDGE_SHELF, MAX_RNG_STATE, MOLD_BASE_HP, MOTHER_FIRST_SHELF, RESEARCH, RESOURCE_NAMES, SAVE_MAX_BYTES, SAVE_VERSION, STARTING_TABS, TABS, VALUE_CAP, WORKER_JOBS, type Doctrine, type ResearchName, type Tab } from "./data";
+import { settleDoctrine } from "./doctrine";
 import { clearedShelf, crockMother, moldStats } from "./fridge";
 import { hasResearch, treatisesUnlocked } from "./research";
 import { recordShelfMilestone, updateReveal } from "./reveal";
@@ -16,7 +17,8 @@ const V4_SAVE_FIELDS = [...V3_SAVE_FIELDS, "hydration"];
 const V5_SAVE_FIELDS = [...V4_SAVE_FIELDS, "treatises"];
 const V6_SAVE_FIELDS = [...V5_SAVE_FIELDS, "peakFlour", "murmursEver", "revealed"];
 const V7_SAVE_FIELDS = [...V6_SAVE_FIELDS, "fridge"];
-const SAVE_FIELDS = [...V7_SAVE_FIELDS, "bestShelf"];
+const V8_SAVE_FIELDS = [...V7_SAVE_FIELDS, "bestShelf"];
+const SAVE_FIELDS = [...V8_SAVE_FIELDS, "doctrine", "devotionBursts"];
 const V7_FRIDGE_FIELDS = ["shelf", "jar", "moldHp", "squad", "restTicks", "losses", "lastLoss", "overrideUsed", "gear"];
 const MIGRATIONS = new Map<number, Migration>([
   [1, old => {
@@ -55,6 +57,10 @@ const MIGRATIONS = new Map<number, Migration>([
     const bestShelf = clearedShelf(fridge);
     for (let shelf = MOTHER_FIRST_SHELF; shelf <= bestShelf; shelf += 1) fridge.bankedMother += crockMother(shelf);
     return { ...old, version: 8, fridge, bestShelf };
+  }],
+  [8, old => {
+    checkFields(old, "", V8_SAVE_FIELDS);
+    return { ...old, version: 9, doctrine: null, devotionBursts: 0 };
   }],
 ]);
 const TALLY_FIELDS = ["devotion", "thought", "valour"];
@@ -176,7 +182,14 @@ function readFridge(value: unknown): FridgeState {
   return fridge;
 }
 
-function readState(root: Fields): GameState {
+function readDoctrine(raw: unknown): Doctrine | null {
+  if (raw === null) return null;
+  const doctrine = DOCTRINE_NAMES.find(name => name === raw);
+  if (!doctrine) throw new TypeError("Unknown doctrine");
+  return doctrine;
+}
+
+function readState(root: Fields, originalVersion = SAVE_VERSION): GameState {
   checkFields(root, "", SAVE_FIELDS);
   const rng = object(root.rng, "rng");
   checkFields(rng, "rng.", ["state"]);
@@ -224,7 +237,14 @@ function readState(root: Fields): GameState {
       thought: amount(tallies.thought, "tallies.thought"),
       valour: amount(tallies.valour, "tallies.valour"),
     },
+    doctrine: readDoctrine(root.doctrine),
+    devotionBursts: amount(root.devotionBursts, "devotionBursts"),
   };
+  if (originalVersion < 9) {
+    state.devotionBursts = state.tallies.devotion;
+    settleDoctrine(state);
+  }
+  if ((state.doctrine !== null) !== (state.ticks >= DOCTRINE_FINISH_TICK)) throw new RangeError("Doctrine does not match batch time");
   assertPlayableState(state);
   const { fridge } = state;
   if (fridge.moldHp > moldStats(fridge.shelf, fridge.jar).hp) throw new RangeError("fridge.moldHp exceeds the mold's starting HP");
@@ -288,7 +308,7 @@ export function deserialise(text: string): LoadResult {
       if (root.version !== version + 1) throw new RangeError(`Invalid migration from save version ${version}`);
       version += 1;
     }
-    const state = readState(root);
+    const state = readState(root, originalVersion);
     if (originalVersion < 6) updateReveal(state);
     if (originalVersion < 8) recordShelfMilestone(state, clearedShelf(state.fridge));
     return { ok: true, state };

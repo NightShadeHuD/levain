@@ -8,6 +8,7 @@ import {
   SQUAD_REST_TICKS, STEP_SECONDS, VALOUR_PER_JAR, VALUE_CAP, type Gear,
 } from "./data";
 import { idleCells } from "./jobs";
+import { doctrineFactor } from "./doctrine";
 import { hasResearch, researchMultiplier } from "./research";
 import { recordShelfMilestone } from "./reveal";
 import { assertPlayableState, type FridgeState, type GameState, type Squad } from "./state";
@@ -62,7 +63,7 @@ export function proposedSquad(state: GameState): Squad {
   const guards = state.guardTarget;
   if (guards === 0) return { guards, attack: 0, maxHp: 0, hp: 0 };
   const attack = Math.min(VALUE_CAP, guards * GUARD_BASE_ATTACK * researchMultiplier(state, "Scoring")
-    * GEAR_MULTIPLIER ** state.fridge.gear["Acid Spears"]);
+    * doctrineFactor(state, "guardAttack") * doctrineFactor(state, "jobs") * GEAR_MULTIPLIER ** state.fridge.gear["Acid Spears"]);
   const maxHp = Math.min(VALUE_CAP, guards * GUARD_BASE_HP * researchMultiplier(state, "Lamination")
     * guardBuildingHpMultiplier(state) * GEAR_MULTIPLIER ** state.fridge.gear["Crust Shields"]);
   return { guards, attack, maxHp, hp: maxHp };

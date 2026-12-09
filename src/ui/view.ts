@@ -2,13 +2,14 @@ import { discard, feed, setHydration } from "../core/actions";
 import { buy, buyMax } from "../core/buildings";
 import { canAfford, costOf } from "../core/cost";
 import {
-  BAKE_ELIGIBLE_SHELF, BUILDINGS, BUILDING_NAMES, DISCARD_PERCENTS, HYDRATION_SCALE, JOB_REQUIREMENTS, MAX_HYDRATION, MIN_HYDRATION,
+  BAKE_ELIGIBLE_SHELF, BUILDINGS, BUILDING_NAMES, DISCARD_PERCENTS, DOCTRINE_PREVIEW_TICK, HYDRATION_SCALE, JOB_REQUIREMENTS, MAX_HYDRATION, MIN_HYDRATION,
   PERCENT_SCALE, RESEARCH, RESEARCH_NAMES, SAVE_MAX_BYTES, WORKER_JOBS, WORK_REVEAL_FLOUR, type Job, type Tab,
 } from "../core/data";
+import { projectedDoctrine } from "../core/doctrine";
 import { formatAmount, formatCost, type NumberStyle } from "../core/format";
 import { mayBake } from "../core/fridge";
 import { assign, idleCells } from "../core/jobs";
-import { buyResearch, buyTreatise, hasResearch, treatiseCost, treatisesUnlocked } from "../core/research";
+import { buyResearch, buyTreatise, hasResearch, researchCost, treatiseCost, treatisesUnlocked } from "../core/research";
 import { isShown, unlockedTrials, visibleTabs } from "../core/reveal";
 import { exportText, importText, serialise } from "../core/save";
 import type { GameState, ResourceName } from "../core/state";
@@ -183,12 +184,16 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
     }, true);
     const goal = element("p", undefined, "detail");
     const firstFeed = element("p", text.firstFeed, "starter-line");
+    const beliefs = element("p", undefined, "detail");
     watch(() => {
       goal.hidden = isShown(state, "Work");
       goal.textContent = text.workGoal(amount(Math.min(state.peakFlour, WORK_REVEAL_FLOUR)), amount(WORK_REVEAL_FLOUR));
       firstFeed.hidden = state.tallies.devotion === 0;
+      beliefs.hidden = state.ticks < DOCTRINE_PREVIEW_TICK;
+      beliefs.textContent = beliefs.hidden ? "" : state.doctrine
+        ? text.doctrineSettled(state.doctrine) : text.doctrinePreview(projectedDoctrine(state));
     });
-    panel.append(stats, feedButton, goal, firstFeed);
+    panel.append(stats, feedButton, goal, firstFeed, beliefs);
   }
 
   function workPanel() {
@@ -290,13 +295,14 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
     resourceMetric(stats, "murmurs");
     panel.append(stats);
     for (const name of RESEARCH_NAMES) {
-      const { requires, cost } = RESEARCH[name];
+      const { requires } = RESEARCH[name];
       if (requires && !hasResearch(state, requires)) continue;
       const row = element("div", undefined, "item");
       const own = hasResearch(state, name);
-      const price = element("p", own ? text.complete : priceText(cost.amount, cost.resource), "detail");
+      const price = element("p", undefined, "detail");
       const control = button(name, () => buyResearch(state, name) ? text.researched(name) : text.insufficient);
       watch(() => {
+        const cost = researchCost(state, name);
         price.textContent = own ? text.complete : priceText(cost.amount, cost.resource);
         price.title = `${cost.amount} ${resourceLabels[cost.resource]}`;
         control.disabled = own || !canAfford(state.resources[cost.resource], cost.amount);
@@ -409,10 +415,19 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
     panel.append(available);
   }
 
+  function chroniclePanel() {
+    const beliefs = element("p");
+    watch(() => {
+      beliefs.hidden = state.doctrine === null;
+      beliefs.textContent = state.doctrine ? text.doctrineSettled(state.doctrine) : "";
+    });
+    panel.append(element("p", text.chronicle), beliefs);
+  }
+
   const panels: Partial<Record<Tab, () => void>> = {
     Jar: jarPanel, Work: workPanel, Build: buildPanel, Murmurs: murmursPanel,
     Fridge: fridgePanel, Bake: bakePanel, Trials: trialsPanel,
-    Chronicle: () => panel.append(element("p", text.chronicle)), Settings: settingsPanel,
+    Chronicle: chroniclePanel, Settings: settingsPanel,
   };
 
   function renderTabs(open: Tab[]) {
