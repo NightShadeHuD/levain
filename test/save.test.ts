@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { feed } from "../src/core/actions";
+import { feed, setHydration } from "../src/core/actions";
 import { buy } from "../src/core/buildings";
-import { SAVE_MAX_BYTES } from "../src/core/data";
+import { SAVE_MAX_BYTES, SAVE_VERSION } from "../src/core/data";
 import { nextFloat } from "../src/core/rng";
 import { deserialise, exportText, importText, serialise } from "../src/core/save";
 import { newGame } from "../src/core/state";
@@ -12,7 +12,8 @@ test("save: round trip gives an identical state", () => {
   const state = newGame(203);
   state.saveCounter = 9;
   state.lastSeenMs = 7000;
-  state.research.push("Diastase", "Fermentation", "Autolyse", "Symbiosis", "Acid Wall");
+  state.research.push("Diastase", "Fermentation", "Autolyse", "Symbiosis", "Acid Wall", "Hydration");
+  expect(setHydration(state, 1.2)).toBe(true);
   state.jobs.miller = 3;
   state.jobs.enzymer = 1;
   state.guardTarget = 20;
@@ -64,16 +65,22 @@ test("save: every old version migrates", () => {
   priorJobs.jobs.miller = 2;
   priorJobs.jobs.ponderer = 1;
   expect(deserialise(v2)).toEqual({ ok: true, state: priorJobs });
+  const v3 = readFileSync(new URL("./fixtures/save-v3.json", import.meta.url), "utf8");
+  const priorBuildings = newGame(3);
+  priorBuildings.research.push("Diastase", "Fermentation");
+  priorBuildings.resources.rise = 30;
+  expect(buy(priorBuildings, "Pantry")).toBe(true);
+  expect(deserialise(v3)).toEqual({ ok: true, state: priorBuildings });
   expect(deserialise('{"version":0}')).toEqual({ ok: false, problem: "version must be positive" });
 });
 
 test("save: a newer version is refused", () => {
   const active = newGame(8);
-  const newer = { ...active, version: 4, futureField: true };
+  const newer = { ...active, version: SAVE_VERSION + 1, futureField: true };
   const before = structuredClone(active);
   expect(importText(JSON.stringify(newer))).toEqual({
     ok: false,
-    problem: "Made by a newer version of Levain (4); this is version 3",
+    problem: `Made by a newer version of Levain (${SAVE_VERSION + 1}); this is version ${SAVE_VERSION}`,
   });
   expect(active).toEqual(before);
 });
@@ -94,6 +101,8 @@ test("save: invalid types and inconsistent fields are refused", () => {
     [{ ...original, jobs: { ...original.jobs, ponderer: 11 } }, /assignments exceed cells/],
     [{ ...original, jobs: { ...original.jobs, sourer: 1 } }, /jobs\.sourer requires Symbiosis/],
     [{ ...original, guardTarget: 1 }, /guardTarget requires Acid Wall/],
+    [{ ...original, hydration: 0.73 }, /Invalid hydration setting/],
+    [{ ...original, hydration: 1.2 }, /hydration requires Hydration research/],
     [{ ...original, research: ["Autolyse", "Autolyse"] }, /Duplicate research name/],
     [{ ...original, research: ["Autolyse"] }, /Autolyse requires Fermentation/],
     [{ ...original, unexpected: true }, /Unknown field unexpected/],

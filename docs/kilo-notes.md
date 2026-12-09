@@ -139,3 +139,14 @@ The full research table now gates purchases. The same lookup drives Feed, job an
 19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
   6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
 ```
+
+### 2026-12-09 T-31: hydration and discard rules
+
+Hydration changes growth, Rise and Tang when the research is bought. Discard turns only idle cells into crackers and preserves assigned workers. Save version 4 adds hydration and restores earlier saves at 100%. T-10 will add the controls.
+
+`SUITE_TIMEOUT=15 bash tests/gates.sh --breaks-from docs/briefs/T-31.md` reported `44 tests, 44 executed, 0 failed, 0 skipped` and caught both T-31 mutations.
+
+```text
+19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
+  6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
+```

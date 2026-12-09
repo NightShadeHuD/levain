@@ -2,7 +2,7 @@ import { warmSpotMultiplier } from "./buildings";
 import {
   BUILDINGS, CUT_ORDER, ENZYMER_FLOUR_PER_SECOND, FERMENTER_RISE_PER_SECOND, FERMENTER_SUGAR_PER_SECOND,
   JOB_REQUIREMENTS, MILLER_FLOUR_PER_SECOND, MURMURS_PER_THOUGHT, PONDERER_MURMURS_PER_SECOND,
-  SOURER_SUGAR_PER_SECOND, SOURER_TANG_PER_SECOND, STEP_SECONDS, VALUE_CAP, WORKER_JOBS, type Job,
+  SOURER_SUGAR_PER_SECOND, SOURER_TANG_PER_SECOND, STEP_SECONDS, TANG_HYDRATION_BASE, VALUE_CAP, WORKER_JOBS, type Job,
 } from "./data";
 import { applyGrowth, requestGrowth } from "./growth";
 import { hasResearch, researchMultiplier } from "./research";
@@ -41,7 +41,7 @@ export function fitJobs(state: GameState): void {
 
 function shareSugar(state: GameState, warmth: number): void {
   const { jobs, resources } = state;
-  const growth = requestGrowth(state, idleCells(state));
+  const growth = requestGrowth(state, idleCells(state), state.hydration);
   const fermenterInput = Math.min(VALUE_CAP, jobs.fermenter * FERMENTER_SUGAR_PER_SECOND * STEP_SECONDS * warmth);
   const sourerInput = Math.min(VALUE_CAP, jobs.sourer * SOURER_SUGAR_PER_SECOND * STEP_SECONDS * warmth);
   const total = growth.sugar + fermenterInput + sourerInput;
@@ -51,8 +51,9 @@ function shareSugar(state: GameState, warmth: number): void {
   const share = Math.min(1, sugar / total);
   resources.sugar = Math.max(0, sugar - total);
   applyGrowth(state, growth, share);
-  resources.rise = Math.min(VALUE_CAP, resources.rise + fermenterInput * share * (FERMENTER_RISE_PER_SECOND / FERMENTER_SUGAR_PER_SECOND));
-  resources.tang = Math.min(VALUE_CAP, resources.tang + sourerInput * share * (SOURER_TANG_PER_SECOND / SOURER_SUGAR_PER_SECOND));
+  const tangMult = TANG_HYDRATION_BASE - state.hydration;
+  resources.rise = Math.min(VALUE_CAP, resources.rise + fermenterInput * share * (FERMENTER_RISE_PER_SECOND / FERMENTER_SUGAR_PER_SECOND) * state.hydration);
+  resources.tang = Math.min(VALUE_CAP, resources.tang + sourerInput * share * (SOURER_TANG_PER_SECOND / SOURER_SUGAR_PER_SECOND) * tangMult);
 }
 
 export function runJobsTick(state: GameState): void {

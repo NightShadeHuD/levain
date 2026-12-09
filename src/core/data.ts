@@ -8,7 +8,7 @@ export const SCIENTIFIC_START_EXPONENT = 3;
 export const VALUE_CAP = 1e300;
 export const MIN_GROWING_PRICE_FACTOR = 1.1;
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 export const SAVE_MAX_BYTES = 512 * 1024;
 export const MAX_RNG_STATE = 0xffff_ffff;
 export const RESOURCE_NAMES = ["flour", "sugar", "rise", "tang", "murmurs", "crackers"] as const;
@@ -44,6 +44,13 @@ export const FERMENTER_RISE_PER_SECOND = 0.3;
 export const SOURER_SUGAR_PER_SECOND = 0.3;
 export const SOURER_TANG_PER_SECOND = 0.2;
 export const MURMURS_PER_THOUGHT = 10;
+export const DEFAULT_HYDRATION = 1;
+export const MIN_HYDRATION = 0.5;
+export const MAX_HYDRATION = 1.5;
+export const HYDRATION_SCALE = 10;
+export const TANG_HYDRATION_BASE = 2;
+export const DISCARD_PERCENTS: readonly number[] = [10, 25, 50];
+export const PERCENT_SCALE = 100;
 
 type BuildingEffect = "housing" | "flourCap" | "miller" | "ponderer" | "jobs" | "guardHP";
 export interface BuildingDefinition {

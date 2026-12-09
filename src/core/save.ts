@@ -1,4 +1,4 @@
-import { BUILDING_NAMES, FEED_MAX_PER_SECOND, FEED_WINDOW_MS, JOB_REQUIREMENTS, MAX_RNG_STATE, RESEARCH, RESOURCE_NAMES, SAVE_MAX_BYTES, SAVE_VERSION, VALUE_CAP, WORKER_JOBS, type ResearchName } from "./data";
+import { BUILDING_NAMES, DEFAULT_HYDRATION, FEED_MAX_PER_SECOND, FEED_WINDOW_MS, JOB_REQUIREMENTS, MAX_RNG_STATE, RESEARCH, RESOURCE_NAMES, SAVE_MAX_BYTES, SAVE_VERSION, VALUE_CAP, WORKER_JOBS, type ResearchName } from "./data";
 import { hasResearch } from "./research";
 import { assertPlayableState, emptyBuildings, emptyJobs, workerCount, type GameState } from "./state";
 
@@ -9,7 +9,8 @@ type Migration = (old: Fields) => Fields;
 const V1_SAVE_FIELDS = ["version", "saveCounter", "lastSeenMs", "rng", "ticks", "carryMicros", "resources",
   "cells", "housing", "flourCap", "research", "feedTimes", "tallies"];
 const V2_SAVE_FIELDS = [...V1_SAVE_FIELDS, "jobs", "guardTarget"];
-const SAVE_FIELDS = [...V2_SAVE_FIELDS, "buildings"];
+const V3_SAVE_FIELDS = [...V2_SAVE_FIELDS, "buildings"];
+const SAVE_FIELDS = [...V3_SAVE_FIELDS, "hydration"];
 const MIGRATIONS = new Map<number, Migration>([
   [1, old => {
     checkFields(old, "", V1_SAVE_FIELDS);
@@ -18,6 +19,10 @@ const MIGRATIONS = new Map<number, Migration>([
   [2, old => {
     checkFields(old, "", V2_SAVE_FIELDS);
     return { ...old, version: 3, buildings: emptyBuildings() };
+  }],
+  [3, old => {
+    checkFields(old, "", V3_SAVE_FIELDS);
+    return { ...old, version: 4, hydration: DEFAULT_HYDRATION };
   }],
 ]);
 const TALLY_FIELDS = ["devotion", "thought", "valour"];
@@ -126,6 +131,7 @@ function readState(root: Fields): GameState {
     jobs,
     guardTarget: counter(root.guardTarget, "guardTarget"),
     buildings,
+    hydration: amount(root.hydration, "hydration"),
     feedTimes: counterList(root.feedTimes, "feedTimes"),
     tallies: {
       devotion: amount(tallies.devotion, "tallies.devotion"),
@@ -134,6 +140,9 @@ function readState(root: Fields): GameState {
     },
   };
   assertPlayableState(state);
+  if (state.hydration !== DEFAULT_HYDRATION && !hasResearch(state, "Hydration")) {
+    throw new RangeError("hydration requires Hydration research");
+  }
   if (workerCount(state) > state.cells) throw new RangeError("Job assignments exceed cells");
   for (const job of WORKER_JOBS) {
     const required = JOB_REQUIREMENTS[job];

@@ -1,4 +1,4 @@
-import { BUILDING_NAMES, FEED_MAX_PER_SECOND, RESOURCE_NAMES, SAVE_VERSION, STARTING_CELLS, STARTING_FLOUR_CAP, STEP_MICROS, VALUE_CAP, WORKER_JOBS, type BuildingName, type WorkerJob } from "./data";
+import { BUILDING_NAMES, DEFAULT_HYDRATION, FEED_MAX_PER_SECOND, HYDRATION_SCALE, MAX_HYDRATION, MIN_HYDRATION, RESOURCE_NAMES, SAVE_VERSION, STARTING_CELLS, STARTING_FLOUR_CAP, STEP_MICROS, VALUE_CAP, WORKER_JOBS, type BuildingName, type WorkerJob } from "./data";
 import { makeRng, type Rng } from "./rng";
 
 export type ResourceName = typeof RESOURCE_NAMES[number];
@@ -18,6 +18,7 @@ export interface GameState {
   jobs: Record<WorkerJob, number>;
   guardTarget: number;
   buildings: Record<BuildingName, number>;
+  hydration: number;
   feedTimes: number[];
   tallies: { devotion: number; thought: number; valour: number };
 }
@@ -51,6 +52,7 @@ export function newGame(seed: number): GameState {
     jobs: emptyJobs(),
     guardTarget: 0,
     buildings: emptyBuildings(),
+    hydration: DEFAULT_HYDRATION,
     feedTimes: [],
     tallies: { devotion: 0, thought: 0, valour: 0 },
   };
@@ -75,6 +77,11 @@ export function assertPlayableState(state: GameState): void {
   if (!Number.isSafeInteger(state.guardTarget) || state.guardTarget < 0) throw new RangeError("Invalid guard target");
   for (const name of BUILDING_NAMES) {
     if (!Number.isSafeInteger(state.buildings[name]) || state.buildings[name] < 0) throw new RangeError(`Invalid ${name} count`);
+  }
+  const hydration = state.hydration;
+  if (hydration < MIN_HYDRATION || hydration > MAX_HYDRATION
+      || Math.round(hydration * HYDRATION_SCALE) / HYDRATION_SCALE !== hydration) {
+    throw new RangeError("Invalid hydration setting");
   }
 
   if (state.cells > state.housing) throw new RangeError("cells exceed housing");

@@ -1,4 +1,5 @@
-import { AUTOLYSE_MULTIPLIER, AUTOLYSE_RESEARCH, FEED_FLOUR, FEED_MAX_PER_SECOND, FEED_WINDOW_MS, VALUE_CAP } from "./data";
+import { AUTOLYSE_MULTIPLIER, AUTOLYSE_RESEARCH, DISCARD_PERCENTS, FEED_FLOUR, FEED_MAX_PER_SECOND, FEED_WINDOW_MS, HYDRATION_SCALE, MAX_HYDRATION, MIN_HYDRATION, PERCENT_SCALE, VALUE_CAP } from "./data";
+import { idleCells } from "./jobs";
 import { assertPlayableState, type GameState } from "./state";
 import { hasResearch } from "./research";
 
@@ -21,4 +22,23 @@ export function feed(state: GameState, nowMilliseconds: number): boolean {
   state.resources.flour = flour;
   state.tallies.devotion = Math.min(VALUE_CAP, state.tallies.devotion + 1);
   return true;
+}
+
+export function setHydration(state: GameState, value: number): boolean {
+  assertPlayableState(state);
+  if (!hasResearch(state, "Hydration") || !Number.isFinite(value)) return false;
+  const clamped = Math.min(MAX_HYDRATION, Math.max(MIN_HYDRATION, value));
+  state.hydration = Math.round(clamped * HYDRATION_SCALE) / HYDRATION_SCALE;
+  return true;
+}
+
+export function discard(state: GameState, percent: number): number {
+  assertPlayableState(state);
+  if (!hasResearch(state, "Fermentation") || !DISCARD_PERCENTS.includes(percent)) return 0;
+  const idle = idleCells(state);
+  const cells = Math.floor(idle * percent / PERCENT_SCALE);
+  if (cells === 0) return 0;
+  state.cells -= cells;
+  state.resources.crackers = Math.min(VALUE_CAP, state.resources.crackers + cells);
+  return cells;
 }
