@@ -1,4 +1,5 @@
-import { AUTOLYSE_RESEARCH, BUILDINGS, BUILDING_NAMES, FEED_MAX_PER_SECOND, FEED_WINDOW_MS, JOB_REQUIREMENTS, MAX_RNG_STATE, RESOURCE_NAMES, SAVE_MAX_BYTES, SAVE_VERSION, VALUE_CAP, WORKER_JOBS } from "./data";
+import { BUILDING_NAMES, FEED_MAX_PER_SECOND, FEED_WINDOW_MS, JOB_REQUIREMENTS, MAX_RNG_STATE, RESEARCH, RESOURCE_NAMES, SAVE_MAX_BYTES, SAVE_VERSION, VALUE_CAP, WORKER_JOBS, type ResearchName } from "./data";
+import { hasResearch } from "./research";
 import { assertPlayableState, emptyBuildings, emptyJobs, workerCount, type GameState } from "./state";
 
 type Fields = Record<string, unknown>;
@@ -66,15 +67,18 @@ function counterList(value: unknown, field: string): number[] {
 
 function readResearch(value: unknown): string[] {
   if (!Array.isArray(value)) throw new TypeError("research must be a list");
-  const known = new Set<string>([AUTOLYSE_RESEARCH, ...Object.values(JOB_REQUIREMENTS),
-    ...Object.values(BUILDINGS).map(building => building.research)]);
-  const seen = new Set<string>();
+  const seen = new Set<ResearchName>();
   for (const entry of value) {
-    if (typeof entry !== "string" || !known.has(entry)) {
+    if (typeof entry !== "string" || !Object.hasOwn(RESEARCH, entry)) {
       throw new TypeError(`Unknown research name: ${JSON.stringify(entry)}`);
     }
-    if (seen.has(entry)) throw new TypeError(`Duplicate research name: ${entry}`);
-    seen.add(entry);
+    const name = entry as ResearchName;
+    if (seen.has(name)) throw new TypeError(`Duplicate research name: ${name}`);
+    seen.add(name);
+  }
+  for (const name of seen) {
+    const { requires } = RESEARCH[name];
+    if (requires && !seen.has(requires as ResearchName)) throw new TypeError(`${name} requires ${requires}`);
   }
   return [...seen];
 }
@@ -133,12 +137,12 @@ function readState(root: Fields): GameState {
   if (workerCount(state) > state.cells) throw new RangeError("Job assignments exceed cells");
   for (const job of WORKER_JOBS) {
     const required = JOB_REQUIREMENTS[job];
-    if (jobs[job] > 0 && required && !state.research.includes(required)) {
+    if (jobs[job] > 0 && required && !hasResearch(state, required)) {
       throw new RangeError(`jobs.${job} requires ${required}`);
     }
   }
   const guardResearch = JOB_REQUIREMENTS.guard;
-  if (state.guardTarget > 0 && guardResearch && !state.research.includes(guardResearch)) {
+  if (state.guardTarget > 0 && guardResearch && !hasResearch(state, guardResearch)) {
     throw new RangeError(`guardTarget requires ${guardResearch}`);
   }
   return state;

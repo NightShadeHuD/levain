@@ -1,4 +1,3 @@
-import { hasResearch } from "./actions";
 import { warmSpotMultiplier } from "./buildings";
 import {
   BUILDINGS, CUT_ORDER, ENZYMER_FLOUR_PER_SECOND, FERMENTER_RISE_PER_SECOND, FERMENTER_SUGAR_PER_SECOND,
@@ -6,6 +5,7 @@ import {
   SOURER_SUGAR_PER_SECOND, SOURER_TANG_PER_SECOND, STEP_SECONDS, VALUE_CAP, WORKER_JOBS, type Job,
 } from "./data";
 import { applyGrowth, requestGrowth } from "./growth";
+import { hasResearch, researchMultiplier } from "./research";
 import { assertPlayableState, workerCount, type GameState } from "./state";
 
 export function idleCells(state: GameState): number {
@@ -58,7 +58,7 @@ function shareSugar(state: GameState, warmth: number): void {
 export function runJobsTick(state: GameState): void {
   fitJobs(state);
   const { jobs, resources } = state;
-  const warmth = warmSpotMultiplier(state);
+  const warmth = Math.min(VALUE_CAP, warmSpotMultiplier(state) * researchMultiplier(state, "Stretch and Fold"));
   const mill = 1 + state.buildings["Bran Mill"] * BUILDINGS["Bran Mill"].effect.value;
   const archive = 1 + state.buildings.Archive * BUILDINGS.Archive.effect.value;
   resources.flour = Math.min(VALUE_CAP, resources.flour + jobs.miller * MILLER_FLOUR_PER_SECOND * STEP_SECONDS * warmth * mill);

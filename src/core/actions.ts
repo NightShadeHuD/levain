@@ -1,9 +1,6 @@
 import { AUTOLYSE_MULTIPLIER, AUTOLYSE_RESEARCH, FEED_FLOUR, FEED_MAX_PER_SECOND, FEED_WINDOW_MS, VALUE_CAP } from "./data";
 import { assertPlayableState, type GameState } from "./state";
-
-export function hasResearch(state: GameState, name: string): boolean {
-  return state.research.includes(name);
-}
+import { hasResearch } from "./research";
 
 export function feed(state: GameState, nowMilliseconds: number): boolean {
   assertPlayableState(state);

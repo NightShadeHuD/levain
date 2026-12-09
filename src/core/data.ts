@@ -69,3 +69,36 @@ export const BUILDINGS = {
 
 export type BuildingName = keyof typeof BUILDINGS;
 export const BUILDING_NAMES = Object.keys(BUILDINGS) as BuildingName[];
+
+interface ResearchDefinition {
+  requires: string | null;
+  cost: { resource: typeof RESOURCE_NAMES[number]; amount: number };
+}
+
+export const RESEARCH = {
+  Diastase: { requires: null, cost: { resource: "murmurs", amount: 10 } },
+  Fermentation: { requires: "Diastase", cost: { resource: "murmurs", amount: 25 } },
+  Hydration: { requires: "Fermentation", cost: { resource: "murmurs", amount: 40 } },
+  "Grinding Stones": { requires: "Fermentation", cost: { resource: "murmurs", amount: 40 } },
+  [AUTOLYSE_RESEARCH]: { requires: "Fermentation", cost: { resource: "murmurs", amount: 60 } },
+  "Writing in Foam": { requires: "Fermentation", cost: { resource: "murmurs", amount: 80 } },
+  Symbiosis: { requires: "Fermentation", cost: { resource: "murmurs", amount: 120 } },
+  "Stretch and Fold": { requires: "Symbiosis", cost: { resource: "murmurs", amount: 200 } },
+  "Acid Wall": { requires: "Symbiosis", cost: { resource: "murmurs", amount: 250 } },
+  "Levain Build": { requires: "Acid Wall", cost: { resource: "murmurs", amount: 400 } },
+  "Gluten Weaving": { requires: "Levain Build", cost: { resource: "murmurs", amount: 600 } },
+  Scoring: { requires: "Acid Wall", cost: { resource: "murmurs", amount: 900 } },
+  Cartography: { requires: "Scoring", cost: { resource: "murmurs", amount: 1200 } },
+  Banneton: { requires: "Gluten Weaving", cost: { resource: "murmurs", amount: 1500 } },
+  Lamination: { requires: "Scoring", cost: { resource: "murmurs", amount: 2500 } },
+  "Open Crumb": { requires: "Gluten Weaving", cost: { resource: "murmurs", amount: 5000 } },
+  "Cold Proof": { requires: "Open Crumb", cost: { resource: "murmurs", amount: 8000 } },
+  "Oven Spring": { requires: "Open Crumb", cost: { resource: "murmurs", amount: 12000 } },
+} satisfies Record<string, ResearchDefinition>;
+
+export type ResearchName = keyof typeof RESEARCH;
+export const RESEARCH_NAMES = Object.keys(RESEARCH) as ResearchName[];
+export const RESEARCH_MULTIPLIERS = {
+  "Stretch and Fold": 1.5, Banneton: 2, Scoring: 1.5, Lamination: 1.5,
+  "Cold Proof": 1.5, "Oven Spring": 1.25,
+} as const;

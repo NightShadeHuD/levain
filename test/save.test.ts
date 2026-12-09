@@ -95,6 +95,7 @@ test("save: invalid types and inconsistent fields are refused", () => {
     [{ ...original, jobs: { ...original.jobs, sourer: 1 } }, /jobs\.sourer requires Symbiosis/],
     [{ ...original, guardTarget: 1 }, /guardTarget requires Acid Wall/],
     [{ ...original, research: ["Autolyse", "Autolyse"] }, /Duplicate research name/],
+    [{ ...original, research: ["Autolyse"] }, /Autolyse requires Fermentation/],
     [{ ...original, unexpected: true }, /Unknown field unexpected/],
   ] as const;
   for (const [value, problem] of cases) {

@@ -1,6 +1,6 @@
-import { hasResearch } from "./actions";
 import { canAfford, costOf } from "./cost";
 import { BUILDINGS, VALUE_CAP, type BuildingDefinition, type BuildingName } from "./data";
+import { hasResearch, researchMultiplier } from "./research";
 import { assertPlayableState, type GameState } from "./state";
 
 function purchase(state: GameState, name: BuildingName, limit: number): number {
@@ -25,7 +25,8 @@ function purchase(state: GameState, name: BuildingName, limit: number): number {
       state.housing = Math.min(VALUE_CAP, state.housing + building.effect.value);
     }
     if (building.effect.kind === "flourCap") {
-      state.flourCap = Math.min(VALUE_CAP, state.flourCap + building.effect.value);
+      const capacity = building.effect.value * researchMultiplier(state, "Banneton");
+      state.flourCap = Math.min(VALUE_CAP, state.flourCap + capacity);
     }
   }
   return bought;

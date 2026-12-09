@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { buy, buyMax, guardBuildingHpMultiplier } from "../src/core/buildings";
-import { BUILDINGS } from "../src/core/data";
+import { BUILDINGS, RESEARCH } from "../src/core/data";
 import { assign } from "../src/core/jobs";
 import { newGame } from "../src/core/state";
 import { step } from "../src/core/step";
@@ -24,6 +24,7 @@ test("costs: nothing costs flour or sugar", () => {
   for (const building of Object.values(BUILDINGS)) {
     for (const cost of building.costs) expect(["rise", "tang", "murmurs", "crackers"]).toContain(cost.resource);
   }
+  for (const research of Object.values(RESEARCH)) expect(research.cost.resource).toBe("murmurs");
 });
 
 test("buildings: buy max matches single purchases and refuses incomplete payment", () => {

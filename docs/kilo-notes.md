@@ -128,3 +128,14 @@ Self-review checked the two-resource refusal, repeated payment parity, capacity 
 19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
   6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
 ```
+
+### 2026-12-09 T-8: research prerequisites and effects
+
+The full research table now gates purchases. The same lookup drives Feed, job and building unlocks. Stretch and Fold changes throughput, and Banneton raises capacity for existing and future Pantries. The codec checks all research IDs and requires the full prerequisite chain. Combat and away-time users will consume the remaining named multipliers as those systems land.
+
+`SUITE_TIMEOUT=15 bash tests/gates.sh --breaks-from docs/briefs/T-8.md` reported `42 tests, 42 executed, 0 failed, 0 skipped` and caught both T-8 mutations.
+
+```text
+19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
+  6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
+```
