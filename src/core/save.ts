@@ -18,7 +18,8 @@ const V5_SAVE_FIELDS = [...V4_SAVE_FIELDS, "treatises"];
 const V6_SAVE_FIELDS = [...V5_SAVE_FIELDS, "peakFlour", "murmursEver", "revealed"];
 const V7_SAVE_FIELDS = [...V6_SAVE_FIELDS, "fridge"];
 const V8_SAVE_FIELDS = [...V7_SAVE_FIELDS, "bestShelf"];
-const SAVE_FIELDS = [...V8_SAVE_FIELDS, "doctrine", "devotionBursts"];
+const V9_SAVE_FIELDS = [...V8_SAVE_FIELDS, "doctrine", "devotionBursts"];
+const SAVE_FIELDS = [...V9_SAVE_FIELDS, "flavor"];
 const V7_FRIDGE_FIELDS = ["shelf", "jar", "moldHp", "squad", "restTicks", "losses", "lastLoss", "overrideUsed", "gear"];
 const MIGRATIONS = new Map<number, Migration>([
   [1, old => {
@@ -61,6 +62,10 @@ const MIGRATIONS = new Map<number, Migration>([
   [8, old => {
     checkFields(old, "", V8_SAVE_FIELDS);
     return { ...old, version: 9, doctrine: null, devotionBursts: 0 };
+  }],
+  [9, old => {
+    checkFields(old, "", V9_SAVE_FIELDS);
+    return { ...old, version: 10, flavor: 0 };
   }],
 ]);
 const TALLY_FIELDS = ["devotion", "thought", "valour"];
@@ -213,6 +218,7 @@ function readState(root: Fields, originalVersion = SAVE_VERSION): GameState {
     version: SAVE_VERSION,
     saveCounter: counter(root.saveCounter, "saveCounter"),
     lastSeenMs: counter(root.lastSeenMs, "lastSeenMs"),
+    flavor: amount(root.flavor, "flavor"),
     rng: { state: rngState },
     ticks: counter(root.ticks, "ticks"),
     carryMicros: counter(root.carryMicros, "carryMicros"),

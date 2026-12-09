@@ -81,7 +81,7 @@ export function createProgress(options: ProgressOptions) {
     const saved = {
       ...incoming,
       saveCounter: Math.max(current.saveCounter, incoming.saveCounter) + 1,
-      lastSeenMs: Math.max(current.lastSeenMs, incoming.lastSeenMs, options.now()),
+      lastSeenMs: Math.max(current.lastSeenMs, incoming.lastSeenMs, incoming === current ? current.lastSeenMs : options.now()),
     };
     try {
       options.storage().setItem(SAVE_KEY, serialise(saved));
@@ -143,7 +143,10 @@ export function createProgress(options: ProgressOptions) {
     takeover,
     async importProgress(incoming: GameState) {
       if (!await takeover()) return false;
-      if (mode === "manual") { options.accept(incoming); return true; }
+      if (mode === "manual") {
+        options.accept({ ...incoming, lastSeenMs: Math.max(options.snapshot().lastSeenMs, incoming.lastSeenMs, options.now()) });
+        return true;
+      }
       return save(incoming);
     },
     receiveHandoff() {

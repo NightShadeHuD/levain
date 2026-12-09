@@ -132,6 +132,26 @@ test("ui: the active clock leaves hidden and long gaps for the away rules", () =
   expect(advance.mock.calls).toEqual([[0.1], [0.1]]);
 });
 
+test("away: only a visible long clock tick asks for a return", () => {
+  let time = 0;
+  let hidden = false;
+  const active = vi.fn();
+  const resume = vi.fn();
+  const clock = activeClock(() => time, () => hidden, active, resume);
+  time = 59_999;
+  clock.tick();
+  expect(active.mock.calls).toEqual([[59.999]]);
+  expect(resume).not.toHaveBeenCalled();
+  time += 60_000;
+  clock.tick();
+  expect(resume).toHaveBeenCalledTimes(1);
+  hidden = true;
+  time += 60_000;
+  clock.tick();
+  expect(resume).toHaveBeenCalledTimes(1);
+  expect(active).toHaveBeenCalledTimes(1);
+});
+
 test("ui: the jar draws from theme roles and falls back without a canvas", () => {
   const brush = { fillStyle: "", imageSmoothingEnabled: true, fillRect: vi.fn() };
   const context = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(brush as unknown as CanvasRenderingContext2D);
@@ -182,7 +202,7 @@ test("save: the browser autosaves and shows when a backup is due", async () => {
   vi.useFakeTimers();
   vi.resetModules();
   const now = 1_800_000_000_000;
-  vi.spyOn(performance, "now").mockReturnValue(now - performance.timeOrigin);
+  vi.setSystemTime(now - 30_000);
   const backupTime = now - 7 * 24 * 60 * 60 * 1000;
   localStorage.setItem("levain.lastExport", String(backupTime));
   const request = vi.fn(async (_name, _options, run) => run({ name: "levain.writer", mode: "exclusive" }));
@@ -206,6 +226,42 @@ test("save: the browser autosaves and shows when a backup is due", async () => {
   expect(app.textContent).not.toContain("Export a backup this week.");
   window.dispatchEvent(new Event("pagehide"));
   expect(JSON.parse(localStorage.getItem("levain.save")!).saveCounter).toBe(2);
+});
+
+test("away: a hidden writer credits a return once across reload", async () => {
+  vi.useFakeTimers();
+  vi.resetModules();
+  const start = 1_800_000_000_000;
+  vi.setSystemTime(start);
+  let hidden = false;
+  Object.defineProperty(browser.document, "hidden", { get: () => hidden });
+  const request = vi.fn(async (_name, _options, run) => run({ name: "levain.writer", mode: "exclusive" }));
+  Object.defineProperty(browser.navigator, "locks", { value: { request } });
+  vi.stubGlobal("BroadcastChannel", class { addEventListener() {} });
+  const app = root();
+  app.id = "app";
+  await import("../src/main");
+  expect(app.dataset.access).toBe("writer");
+  hidden = true;
+  document.dispatchEvent(new Event("visibilitychange"));
+  await vi.advanceTimersByTimeAsync(60_000);
+  const snapshot = () => JSON.parse(localStorage.getItem("levain.save")!);
+  expect(snapshot()).toMatchObject({ lastSeenMs: start, ticks: 0, flavor: 0 });
+  hidden = false;
+  document.dispatchEvent(new Event("visibilitychange"));
+  expect(snapshot()).toMatchObject({ lastSeenMs: start + 60_000, ticks: 300, flavor: 1 });
+  vi.setSystemTime(start + 30_000);
+  window.dispatchEvent(new Event("pagehide"));
+  expect(snapshot()).toMatchObject({ lastSeenMs: start + 60_000, ticks: 300, flavor: 1 });
+  vi.resetModules();
+  vi.setSystemTime(start + 60_000);
+  await import("../src/main");
+  expect(app.dataset.access).toBe("writer");
+  control(app, "Settings").click();
+  control(app, "Export save").click();
+  expect(importText(app.querySelector("textarea")!.value)).toMatchObject({
+    ok: true, state: { lastSeenMs: start + 60_000, ticks: 300, flavor: 1 },
+  });
 });
 
 test("scene: no canvas, the game still runs", () => {

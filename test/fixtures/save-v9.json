@@ -1,0 +1,31 @@
+{
+  "version": 9,
+  "saveCounter": 18,
+  "lastSeenMs": 1796811226000,
+  "rng": { "state": 9 },
+  "ticks": 9001,
+  "carryMicros": 11000,
+  "resources": { "flour": 100, "sugar": 12, "rise": 25, "tang": 0, "murmurs": 4, "crackers": 0 },
+  "cells": 10,
+  "housing": 10,
+  "flourCap": 500,
+  "research": ["Diastase", "Fermentation"],
+  "jobs": { "miller": 0, "ponderer": 2, "enzymer": 1, "fermenter": 1, "sourer": 0 },
+  "guardTarget": 0,
+  "fridge": {
+    "shelf": 1, "jar": 1, "moldHp": 600,
+    "bankedMother": 0, "squad": null, "restTicks": 0, "losses": 0, "lastLoss": null, "overrideUsed": false,
+    "gear": { "Acid Spears": 0, "Crust Shields": 0 }
+  },
+  "bestShelf": 0,
+  "buildings": { "Bubble": 0, "Pantry": 0, "Bran Mill": 0, "Archive": 0, "Warm Spot": 0, "Gluten Hall": 0, "Acid Bastion": 0, "Crumb Cathedral": 0 },
+  "hydration": 1,
+  "treatises": 0,
+  "peakFlour": 500,
+  "murmursEver": 44,
+  "revealed": ["Jar", "Settings", "Work", "Murmurs", "Build"],
+  "tallies": { "devotion": 15, "thought": 4.4, "valour": 0 },
+  "devotionBursts": 5,
+  "doctrine": "The Middle Rise",
+  "feedTimes": []
+}

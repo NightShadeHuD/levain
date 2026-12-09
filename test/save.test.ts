@@ -179,6 +179,14 @@ test("save: version 8 restores a mature batch doctrine", () => {
   expect(deserialise(JSON.stringify({ ...loaded.state, doctrine: null }))).toEqual({ ok: false, problem: "Doctrine does not match batch time" });
 });
 
+test("save: version 9 keeps its clock and starts with no Flavor", () => {
+  const v9 = readFileSync(new URL("./fixtures/save-v9.json", import.meta.url), "utf8");
+  const migrated = deserialise(v9);
+  if (!migrated.ok) throw new Error(migrated.problem);
+  expect(migrated.state).toEqual({ ...JSON.parse(v9), version: SAVE_VERSION, flavor: 0 });
+  expect(deserialise(serialise(migrated.state))).toEqual(migrated);
+});
+
 test("save: a newer version is refused", () => {
   const active = newGame(8);
   const newer = { ...active, version: SAVE_VERSION + 1, futureField: true };

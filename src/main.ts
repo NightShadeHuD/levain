@@ -44,13 +44,14 @@ const app = document.getElementById("app");
 if (app) {
   const seed = crypto.getRandomValues(new Uint32Array(1))[0]!;
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
-  const wallNow = () => Math.floor(performance.timeOrigin + performance.now());
+  const feedNow = () => Math.floor(performance.timeOrigin + performance.now());
+  const wallNow = () => Math.max(0, Date.now());
   const locks = window.navigator.locks;
   const channel = locks && typeof BroadcastChannel === "function" ? new BroadcastChannel("levain.progress") : null;
   let lastExport = readLastExport();
   const game = mountGame(app, {
     state: newGame(seed),
-    now: wallNow,
+    now: feedNow,
     appearance: readAppearance(),
     saveAppearance: choice => localStorage.setItem(APPEARANCE_KEY, choice),
     sceneMode: () => ({ hidden: document.hidden, reduced: motion.matches }),
@@ -68,6 +69,10 @@ if (app) {
       return wallNow() - lastExport >= EXPORT_INTERVAL_MS ? `${date}. ${text.exportReminder}` : date;
     },
   });
+  function observeVisible() {
+    if (!document.hidden && game.observe(wallNow())) progress.save();
+  }
+
   const progress = createProgress({
     storage: () => localStorage,
     now: wallNow,
@@ -78,28 +83,41 @@ if (app) {
     access: mode => {
       game.setAccess(mode);
       if (mode === "writer") void requestPersistence(window.navigator.storage);
+      if (mode === "writer" || mode === "manual") observeVisible();
     },
     warning: game.warn,
   });
   if (channel) channel.addEventListener("message", event => {
-    if (event.data === "handoff") progress.receiveHandoff();
+    if (event.data === "handoff") {
+      if (!document.hidden) game.observe(wallNow());
+      progress.receiveHandoff();
+    }
   });
-  const clock = activeClock(() => performance.now(), () => document.hidden, game.advance);
+  const clock = activeClock(() => performance.now(), () => document.hidden, observeVisible, observeVisible);
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) progress.save();
+    if (document.hidden) {
+      game.observe(wallNow());
+      progress.save();
+    } else observeVisible();
     clock.reset();
   });
   window.addEventListener("storage", event => {
     if (event.key === SAVE_KEY) progress.diskChanged();
   });
-  window.addEventListener("pagehide", progress.close);
+  window.addEventListener("pagehide", () => {
+    if (!document.hidden) game.observe(wallNow());
+    progress.close();
+  });
   window.addEventListener("pageshow", event => {
     if (event.persisted) void progress.start();
   });
   void progress.start();
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", game.redrawScene);
   setInterval(clock.tick, STEP_SECONDS * MILLISECONDS_PER_SECOND);
-  setInterval(progress.save, AUTOSAVE_MS);
+  setInterval(() => {
+    if (!document.hidden) game.observe(wallNow());
+    progress.save();
+  }, AUTOSAVE_MS);
   if (game.hasCanvas) {
     const draw = (time: number) => {
       game.sceneFrame(time);

@@ -254,3 +254,18 @@ Version 9 carries the locked result and the Devotion credits. A version 8 save k
 19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
   6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
 ```
+
+### 2026-12-09 T-13: credit time away once
+
+The writer runs the existing fixed ticks at half speed for gaps of at least one minute. Hidden autosaves keep the timestamp already accounted for. Away production preserves the departure balances and combat pauses before a lethal hit. Save version 10 carries Flavor and the existing high-water clock.
+
+The Chrome closed-gap smoke paid 600 ticks and 2 Flavor for 120 seconds away. Reload paid zero extra. In `npm test`, Vitest reported 718 ms for the cap test, which performs two 48-hour replays of 864,000 ticks each on an idle jar. The test did not measure a late-game save.
+
+The first full gate found that the visible long-gap callback lacked an independent test. The added check covers exactly 60 seconds and a hidden tick. T-14 renders the return data. The tests for future helper, daily flour and Feast interactions belong to T-22, T-24 and T-39.
+
+`SUITE_TIMEOUT=15 PLANTED_SECONDS=full bash tests/gates.sh --breaks-from docs/briefs/T-13.md` reported `95 tests, 95 executed, 0 failed, 0 skipped` and caught all eight T-13 mutations.
+
+```text
+19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
+  6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
+```

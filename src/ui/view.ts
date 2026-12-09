@@ -1,4 +1,5 @@
 import { discard, feed, setHydration } from "../core/actions";
+import { observeTime } from "../core/away";
 import { buy, buyMax } from "../core/buildings";
 import { canAfford, costOf } from "../core/cost";
 import {
@@ -511,6 +512,12 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
   render();
   sceneFrame(0);
   return {
+    observe(nowMs: number) {
+      if (!canPlay()) return null;
+      const summary = observeTime(state, nowMs);
+      render();
+      return summary;
+    },
     advance(seconds: number) {
       if (!canPlay()) return;
       step(state, seconds);

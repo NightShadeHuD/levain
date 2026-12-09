@@ -120,19 +120,23 @@ function clearJar(state: GameState, squad: Squad): void {
   if (squad.guards !== state.guardTarget) fridge.squad = null;
 }
 
-export function runFridgeTick(state: GameState): void {
+export function runFridgeTick(state: GameState, away = false): void {
   const { fridge } = state;
   if (fridge.moldHp === 0) return;
   if (fridge.restTicks > 0) fridge.restTicks -= 1;
   if (!fridge.squad) recruit(state);
   const squad = fridge.squad;
   if (!squad) return;
-  fridge.moldHp = Math.max(0, fridge.moldHp - squad.attack * STEP_SECONDS);
-  if (fridge.moldHp === 0) {
+  const nextMoldHp = Math.max(0, fridge.moldHp - squad.attack * STEP_SECONDS);
+  if (nextMoldHp === 0) {
+    fridge.moldHp = nextMoldHp;
     clearJar(state, squad);
     return;
   }
-  squad.hp = Math.max(0, squad.hp - moldAttack(fridge.shelf) * STEP_SECONDS);
+  const nextSquadHp = Math.max(0, squad.hp - moldAttack(fridge.shelf) * STEP_SECONDS);
+  if (away && nextSquadHp === 0) return;
+  fridge.moldHp = nextMoldHp;
+  squad.hp = nextSquadHp;
   if (squad.hp > 0) return;
   state.cells -= Math.floor(squad.guards / 2);
   fridge.squad = null;

@@ -9,7 +9,7 @@ export function batchSeconds(state: GameState): number {
   return state.ticks / (MICROS_PER_SECOND / STEP_MICROS);
 }
 
-export function step(state: GameState, seconds: number): void {
+export function step(state: GameState, seconds: number, mode: "active" | "away" = "active"): void {
   assertPlayableState(state);
   if (!Number.isFinite(seconds) || seconds < 0 || seconds > MAX_ADVANCE_SECONDS) {
     throw new RangeError("Invalid game advance duration");
@@ -20,7 +20,7 @@ export function step(state: GameState, seconds: number): void {
 
   for (let remaining = completeTicks; remaining !== 0; remaining -= 1) {
     runJobsTick(state);
-    runFridgeTick(state);
+    runFridgeTick(state, mode === "away");
     state.ticks += 1;
     settleDoctrine(state);
   }

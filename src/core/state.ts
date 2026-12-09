@@ -27,6 +27,7 @@ export interface GameState {
   version: number;
   saveCounter: number;
   lastSeenMs: number;
+  flavor: number;
   rng: Rng;
   ticks: number;
   carryMicros: number;
@@ -81,6 +82,7 @@ export function newGame(seed: number): GameState {
     version: SAVE_VERSION,
     saveCounter: 0,
     lastSeenMs: 0,
+    flavor: 0,
     rng: makeRng(seed),
     ticks: 0,
     carryMicros: 0,
@@ -159,6 +161,7 @@ export function assertPlayableState(state: GameState): void {
   assertAmount(state.cells, "cells");
   assertAmount(state.housing, "housing");
   assertAmount(state.flourCap, "flourCap");
+  assertAmount(state.flavor, "flavor");
   for (const [name, value] of Object.entries(state.tallies)) assertAmount(value, `tallies.${name}`);
   assertAmount(state.devotionBursts, "devotionBursts");
   if (state.devotionBursts > state.tallies.devotion) throw new RangeError("Devotion credits exceed successful Feeds");

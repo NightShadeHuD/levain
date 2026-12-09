@@ -374,10 +374,15 @@ completed, an arrangement stays completed even if the loaves move, and its rewar
 
 ## 10 Time away: the fridge
 
-- Time away runs the batch at half speed, up to the cap (8 h, raised by Cold Patience), in 1-second steps.
+- Time away runs the same fixed 0.1-second game ticks at half speed, up to 8 h. Cold Patience adds 2 h per
+  level, with a maximum of 48 h. Time beyond the cap is consumed without a payout.
+- Recipes convert their usual inputs during replay. Return with at least the resource balances you had
+  on departure. Combat stops before a strike that would defeat the squad. Trial penalties that cost
+  cells or resources wait for active play. Spending from helpers the player enabled is listed separately.
 - **Time away also makes Flavor:** 1 a minute (×1.5 with Cold Proof, ×2 with the Wreath).
 - On return, the card "Back from the fridge" lists the time counted, each resource gained, shelves
-  cleared, guards lost and Flavor made.
+  cleared, guards lost and Flavor made. Running the same ticks with the same away protections gives
+  the reference for the 2% production tolerance. Discrete events such as jar clears match exactly.
 
 ## 11 Saving
 

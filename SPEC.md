@@ -253,8 +253,8 @@ row's State when it changes. Strike a dropped task through with the reason, and 
 | T-11 | 2 The Fridge | Combat: squad, molds, jars, Crocks, losses, rewards. **Risk: medium.** | AC-21, AC-22, AC-63, AC-64, AC-65, AC-57 | D-3, D-7 | done at `de9a2cc` |
 | T-12 | 2 The Fridge | Banked Mother and shelf milestones. Mold Monarch strain drops belong to T-19. **Risk: low.** | AC-23, AC-25 | D-7 | done at `199416e` |
 | T-32 | 2 The Fridge | Doctrines: the three tallies, the choice at 15 minutes, bonuses and drawbacks (design 4.8). **Risk: low.** | AC-62 | D-7 | done at `1477394` |
-| T-13 | 2 The Fridge | Time away: counted time, the cap, half speed, Flavor, the return card's data. **Risk: medium.** | AC-26, AC-27, AC-28, AC-29, AC-71, AC-82, AC-87 | D-3, D-10 | ☐ |
-| T-14 | 2 The Fridge | The page: Fridge tab, the return card. **Risk: low.** | AC-20 | D-11 | ☐ |
+| T-13 | 2 The Fridge | Time away: counted time, the cap, half speed, Flavor, the return card's data. **Risk: medium.** | AC-26, AC-27, AC-28, AC-71, AC-82, AC-87 | D-3, D-10 | ☐ |
+| T-14 | 2 The Fridge | The page: Fridge tab, the return card. **Risk: low.** | AC-20, AC-29 | D-11 | ☐ |
 | T-15 | 3 Baking | Bake: the gate, what is kept, claimed Mother, a loaf record. **Risk: high.** | AC-30, AC-31, AC-32 | D-6 | ☐ |
 | T-16 | 3 Baking | Heritage, including Memory. **Risk: medium.** | AC-33, AC-34, AC-69 | D-7 | ☐ |
 | T-17 | 3 Baking | The pacing bot (`npm run sim`) and tuning of `data.ts` until design section 16's targets hold. **Risk: medium.** | AC-35 | D-7 | ☐ |
@@ -263,12 +263,12 @@ row's State when it changes. Strike a dropped task through with the reason, and 
 | T-33 | 4 Depth | Forays and Mold Monarch names, lines and grudges (design 5.6, 5.7). **Risk: low.** | AC-66, AC-67 | D-7 | ☐ |
 | T-36 | 4 Depth | Minute to minute: the next-goal line, raisins, splits and the bake advisor (design 18). **Risk: low.** | AC-79, AC-80, AC-81, AC-88 | D-7 | ☐ |
 | T-38 | 4 Depth | The Fridge scene, Monarch portraits and the Great Rising (design 19). **Risk: low.** | AC-84 | D-1 | ☐ |
-| T-39 | 4 Depth | The Wall of the Risen, cell thoughts and the Feast (design 20). **Risk: low.** | AC-89, AC-90 | D-7 | ☐ |
+| T-39 | 4 Depth | The Wall of the Risen, cell thoughts and the Feast (design 20). **Risk: low.** | AC-89, AC-90, AC-87 | D-7 | ☐ |
 | T-20 | 4 Depth | The Bakery: loaves, the window, variety, full rows, the 8 arrangements of design 9.1, the rack's limit. **Risk: medium.** | AC-41, AC-42, AC-43, AC-86 | D-7 | ☐ |
 | T-21 | 4 Depth | Grain Trials: rules and rewards. **Risk: medium.** | AC-36, AC-37, AC-70 | D-7 | ☐ |
-| T-22 | 4 Depth | Automation helpers. **Risk: low.** | AC-44 | D-7 | ☐ |
+| T-22 | 4 Depth | Automation helpers. **Risk: low.** | AC-44, AC-87 | D-7 | ☐ |
 | T-23 | 4 Depth | Crumb Shots (40) and Chronicle pages (about 30); all text in `text.ts`. **Risk: low.** | AC-45, AC-46 | D-7 | ☐ |
-| T-24 | 4 Depth | Daily flour. **Risk: low.** | AC-47, AC-48 | D-10 | ☐ |
+| T-24 | 4 Depth | Daily flour. **Risk: low.** | AC-47, AC-48, AC-87 | D-10 | ☐ |
 | T-25 | 4 Depth | The page: Trials, Strains, Bakery, Chronicle, Crumb Shots, Settings (export, import, number style, hard reset with a confirmation). **Risk: medium.** | AC-20 | D-11 | ☐ |
 | T-26 | 5 Finish | The ending and Festival mode. **Risk: low.** | AC-49, AC-50 | D-7 | ☐ |
 | T-27 | 5 Finish | Balance pass with the bot through 20 bakes, the Trials and the Bakery. **Risk: medium.** | AC-35 | D-7 | ☐ |
