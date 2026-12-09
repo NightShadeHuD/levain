@@ -1,4 +1,5 @@
 import { MAX_ADVANCE_SECONDS, MICROS_PER_SECOND, STEP_MICROS } from "./data";
+import { runFridgeTick } from "./fridge";
 import { runJobsTick } from "./jobs";
 import { updateReveal } from "./reveal";
 import { assertPlayableState, type GameState } from "./state";
@@ -18,6 +19,7 @@ export function step(state: GameState, seconds: number): void {
 
   for (let remaining = completeTicks; remaining !== 0; remaining -= 1) {
     runJobsTick(state);
+    runFridgeTick(state);
     state.ticks += 1;
   }
   state.carryMicros = elapsed % STEP_MICROS;

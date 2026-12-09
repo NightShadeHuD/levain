@@ -215,3 +215,16 @@ The first gate run found a coverage gap in the browser entry point. The added te
 19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
   6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
 ```
+
+### 2026-12-09 T-11: fight molds with a committed squad
+
+Combat runs after production in each fixed tick. Guards reserve idle cells, attack first, and carry their remaining HP through a win. Losses leave mold damage and start a ten-second recovery. Morale permits one override per jar with at least two guards. Gear purchases apply to the next squad. Save version 7 preserves an ongoing fight, and the version 6 fixture keeps its guard target on migration.
+
+Self-review added checks for wounded squad HP after reload and flour loot at the cap. The Fridge controls are scheduled for T-14. T-12 owns Crock rewards.
+
+`SUITE_TIMEOUT=15 PLANTED_SECONDS=full bash tests/gates.sh --breaks-from docs/briefs/T-11.md` reported `72 tests, 72 executed, 0 failed, 0 skipped` and caught all nine T-11 mutations.
+
+```text
+19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
+  6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
+```

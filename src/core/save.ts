@@ -1,7 +1,8 @@
-import { BUILDING_NAMES, DEFAULT_HYDRATION, FEED_MAX_PER_SECOND, FEED_WINDOW_MS, JOB_REQUIREMENTS, MAX_RNG_STATE, RESEARCH, RESOURCE_NAMES, SAVE_MAX_BYTES, SAVE_VERSION, STARTING_TABS, TABS, VALUE_CAP, WORKER_JOBS, type ResearchName, type Tab } from "./data";
+import { BUILDING_NAMES, DEFAULT_HYDRATION, FEED_MAX_PER_SECOND, FEED_WINDOW_MS, FRIDGE_RESEARCH, GEAR_NAMES, JOB_REQUIREMENTS, MAX_RNG_STATE, MOLD_BASE_HP, RESEARCH, RESOURCE_NAMES, SAVE_MAX_BYTES, SAVE_VERSION, STARTING_TABS, TABS, VALUE_CAP, WORKER_JOBS, type ResearchName, type Tab } from "./data";
+import { moldStats } from "./fridge";
 import { hasResearch, treatisesUnlocked } from "./research";
 import { updateReveal } from "./reveal";
-import { assertPlayableState, emptyBuildings, emptyJobs, workerCount, type GameState } from "./state";
+import { assertPlayableState, emptyBuildings, emptyJobs, newFridge, workerCount, type FridgeState, type GameState, type GuardStats } from "./state";
 
 type Fields = Record<string, unknown>;
 type LoadResult = { ok: true; state: GameState } | { ok: false; problem: string };
@@ -13,7 +14,8 @@ const V2_SAVE_FIELDS = [...V1_SAVE_FIELDS, "jobs", "guardTarget"];
 const V3_SAVE_FIELDS = [...V2_SAVE_FIELDS, "buildings"];
 const V4_SAVE_FIELDS = [...V3_SAVE_FIELDS, "hydration"];
 const V5_SAVE_FIELDS = [...V4_SAVE_FIELDS, "treatises"];
-const SAVE_FIELDS = [...V5_SAVE_FIELDS, "peakFlour", "murmursEver", "revealed"];
+const V6_SAVE_FIELDS = [...V5_SAVE_FIELDS, "peakFlour", "murmursEver", "revealed"];
+const SAVE_FIELDS = [...V6_SAVE_FIELDS, "fridge"];
 const MIGRATIONS = new Map<number, Migration>([
   [1, old => {
     checkFields(old, "", V1_SAVE_FIELDS);
@@ -36,6 +38,10 @@ const MIGRATIONS = new Map<number, Migration>([
     const resources = object(old.resources, "resources");
     return { ...old, version: 6, peakFlour: resources.flour,
       murmursEver: resources.murmurs, revealed: [...STARTING_TABS] };
+  }],
+  [6, old => {
+    checkFields(old, "", V6_SAVE_FIELDS);
+    return { ...old, version: 7, fridge: newFridge() };
   }],
 ]);
 const TALLY_FIELDS = ["devotion", "thought", "valour"];
@@ -121,6 +127,41 @@ function readVersion(root: Fields): number {
   return version;
 }
 
+const GUARD_STAT_FIELDS = ["attack", "maxHp"];
+const FRIDGE_FIELDS = ["shelf", "jar", "moldHp", "squad", "restTicks", "losses", "lastLoss", "overrideUsed", "gear"];
+
+function readGuardStats(fields: Fields, path: string): GuardStats {
+  return { attack: amount(fields.attack, `${path}.attack`), maxHp: amount(fields.maxHp, `${path}.maxHp`) };
+}
+
+function readFridge(value: unknown): FridgeState {
+  const fields = object(value, "fridge");
+  checkFields(fields, "fridge.", FRIDGE_FIELDS);
+  const fridge = newFridge();
+  fridge.shelf = counter(fields.shelf, "fridge.shelf");
+  fridge.jar = counter(fields.jar, "fridge.jar");
+  fridge.moldHp = amount(fields.moldHp, "fridge.moldHp");
+  fridge.restTicks = counter(fields.restTicks, "fridge.restTicks");
+  fridge.losses = counter(fields.losses, "fridge.losses");
+  if (typeof fields.overrideUsed !== "boolean") throw new TypeError("fridge.overrideUsed must be a boolean");
+  fridge.overrideUsed = fields.overrideUsed;
+  if (fields.squad !== null) {
+    const squad = object(fields.squad, "fridge.squad");
+    checkFields(squad, "fridge.squad.", [...GUARD_STAT_FIELDS, "hp", "guards"]);
+    fridge.squad = { ...readGuardStats(squad, "fridge.squad"), hp: amount(squad.hp, "fridge.squad.hp"),
+      guards: counter(squad.guards, "fridge.squad.guards") };
+  }
+  if (fields.lastLoss !== null) {
+    const loss = object(fields.lastLoss, "fridge.lastLoss");
+    checkFields(loss, "fridge.lastLoss.", GUARD_STAT_FIELDS);
+    fridge.lastLoss = readGuardStats(loss, "fridge.lastLoss");
+  }
+  const gear = object(fields.gear, "fridge.gear");
+  checkFields(gear, "fridge.gear.", GEAR_NAMES);
+  for (const name of GEAR_NAMES) fridge.gear[name] = counter(gear[name], `fridge.gear.${name}`);
+  return fridge;
+}
+
 function readState(root: Fields): GameState {
   checkFields(root, "", SAVE_FIELDS);
   const rng = object(root.rng, "rng");
@@ -155,6 +196,7 @@ function readState(root: Fields): GameState {
     research: readResearch(root.research),
     jobs,
     guardTarget: counter(root.guardTarget, "guardTarget"),
+    fridge: readFridge(root.fridge),
     buildings,
     hydration: amount(root.hydration, "hydration"),
     treatises: counter(root.treatises, "treatises"),
@@ -169,6 +211,12 @@ function readState(root: Fields): GameState {
     },
   };
   assertPlayableState(state);
+  const { fridge } = state;
+  if (fridge.moldHp > moldStats(fridge.shelf, fridge.jar).hp) throw new RangeError("fridge.moldHp exceeds the mold's starting HP");
+  if (!hasResearch(state, FRIDGE_RESEARCH) && (fridge.squad || fridge.losses > 0 || fridge.shelf !== 1 || fridge.jar !== 1
+      || fridge.moldHp !== MOLD_BASE_HP || GEAR_NAMES.some(gear => fridge.gear[gear] > 0))) {
+    throw new RangeError("Fridge progress requires Acid Wall research");
+  }
   if (state.hydration !== DEFAULT_HYDRATION && !hasResearch(state, "Hydration")) {
     throw new RangeError("hydration requires Hydration research");
   }

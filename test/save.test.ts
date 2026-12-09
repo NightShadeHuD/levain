@@ -89,7 +89,67 @@ test("save: every old version migrates", () => {
   priorReveal.murmursEver = 1;
   priorReveal.revealed.push("Work", "Murmurs", "Build");
   expect(deserialise(v5)).toEqual({ ok: true, state: priorReveal });
+  const v6 = readFileSync(new URL("./fixtures/save-v6.json", import.meta.url), "utf8");
+  const priorSquad = newGame(6);
+  priorSquad.saveCounter = 4;
+  priorSquad.lastSeenMs = 1234000;
+  priorSquad.ticks = 123;
+  priorSquad.carryMicros = 20000;
+  priorSquad.resources.flour = 25;
+  priorSquad.resources.murmurs = 1;
+  priorSquad.peakFlour = 25;
+  priorSquad.murmursEver = 1;
+  priorSquad.revealed.push("Work", "Murmurs", "Build", "Fridge");
+  priorSquad.research.push("Diastase", "Fermentation", "Symbiosis", "Acid Wall");
+  priorSquad.jobs.miller = 2;
+  priorSquad.guardTarget = 6;
+  expect(deserialise(v6)).toEqual({ ok: true, state: priorSquad });
   expect(deserialise('{"version":0}')).toEqual({ ok: false, problem: "version must be positive" });
+});
+
+test("save: an active fight resumes with the same damage and guard count", () => {
+  const state = newGame(3);
+  state.research.push("Diastase", "Fermentation", "Symbiosis", "Acid Wall");
+  state.guardTarget = 6;
+  state.resources.tang = 10;
+  step(state, 14);
+  expect(state.fridge.losses).toBe(1);
+  expect(state.fridge.squad).toEqual({ guards: 6, attack: 6, maxHp: 60, hp: 38 });
+  expect(state.fridge.moldHp).toBeCloseTo(575.4, 10);
+  const loaded = deserialise(serialise(state));
+  expect(loaded).toEqual({ ok: true, state });
+  if (!loaded.ok) throw new Error(loaded.problem);
+  step(state, 2.02);
+  step(loaded.state, 0.57);
+  step(loaded.state, 1.45);
+  expect(loaded.state).toEqual(state);
+  expect(state.fridge.squad).toBeNull();
+  expect(state.fridge.restTicks).toBe(99);
+  expect(state.cells).toBe(4);
+});
+
+test("save: invalid combat state is refused", () => {
+  const state = newGame(3);
+  state.research.push("Diastase", "Fermentation", "Symbiosis", "Acid Wall");
+  const { fridge } = state;
+  const cases = [
+    [{ shelf: 2001 }, /fridge shelf/],
+    [{ jar: 0 }, /fridge jar/],
+    [{ moldHp: 601 }, /starting HP/],
+    [{ moldHp: 0 }, /final cleared mold/],
+    [{ squad: { guards: 11, attack: 11, maxHp: 110, hp: 110 } }, /assignments exceed cells/],
+    [{ squad: { guards: 1, attack: 1, maxHp: 10, hp: 11 } }, /active squad HP/],
+    [{ squad: { guards: 1, attack: 1, maxHp: 10, hp: 10, extra: 0 } }, /Unknown field fridge.squad.extra/],
+    [{ gear: { "Acid Spears": 0.5, "Crust Shields": 0 } }, /safe integer/],
+    [{ losses: 3, lastLoss: null }, /squad morale/],
+    [{ overrideUsed: "true" }, /must be a boolean/],
+  ] as const;
+  for (const [badFields, problem] of cases) {
+    expect(deserialise(JSON.stringify({ ...state, fridge: { ...fridge, ...badFields } })))
+      .toMatchObject({ ok: false, problem: expect.stringMatching(problem) });
+  }
+  const noResearch = { ...state, research: [], fridge: { ...fridge, moldHp: 599 } };
+  expect(deserialise(JSON.stringify(noResearch))).toMatchObject({ ok: false, problem: "Fridge progress requires Acid Wall research" });
 });
 
 test("save: a newer version is refused", () => {

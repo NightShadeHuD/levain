@@ -8,7 +8,7 @@ export const SCIENTIFIC_START_EXPONENT = 3;
 export const VALUE_CAP = 1e300;
 export const MIN_GROWING_PRICE_FACTOR = 1.1;
 
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 export const SAVE_MAX_BYTES = 512 * 1024;
 export const MAX_RNG_STATE = 0xffff_ffff;
 export const RESOURCE_NAMES = ["flour", "sugar", "rise", "tang", "murmurs", "crackers"] as const;
@@ -36,8 +36,9 @@ export const BIRTH_SUGAR = 0.2;
 export const WORKER_JOBS = ["miller", "ponderer", "enzymer", "fermenter", "sourer"] as const;
 export type WorkerJob = typeof WORKER_JOBS[number];
 export type Job = WorkerJob | "guard";
+export const FRIDGE_RESEARCH = "Acid Wall";
 export const JOB_REQUIREMENTS: Partial<Record<Job, string>> = {
-  enzymer: "Diastase", fermenter: "Fermentation", sourer: "Symbiosis", guard: "Acid Wall",
+  enzymer: "Diastase", fermenter: "Fermentation", sourer: "Symbiosis", guard: FRIDGE_RESEARCH,
 };
 export const CUT_ORDER = ["ponderer", "sourer", "fermenter", "enzymer", "miller"] as const;
 export const MILLER_FLOUR_PER_SECOND = 0.4;
@@ -55,6 +56,31 @@ export const HYDRATION_SCALE = 10;
 export const TANG_HYDRATION_BASE = 2;
 export const DISCARD_PERCENTS: readonly number[] = [10, 25, 50];
 export const PERCENT_SCALE = 100;
+
+export const MAX_FRIDGE_SHELF = 2_000;
+export const JARS_PER_SHELF = 10;
+export const MONARCH_SHELF_INTERVAL = 5;
+export const MOLD_BASE_HP = 600;
+export const MOLD_HP_FACTOR = 1.32;
+export const MOLD_JAR_HP_STEP = 0.08;
+export const MOLD_BASE_ATTACK = 20;
+export const MOLD_ATTACK_FACTOR = 1.27;
+export const CROCK_HP_FACTOR = 3;
+export const MONARCH_HP_FACTOR = 6;
+export const GUARD_BASE_ATTACK = 1;
+export const GUARD_BASE_HP = 10;
+export const SQUAD_REST_TICKS = 10 / STEP_SECONDS;
+export const MORALE_LOSSES = 3;
+export const MORALE_STRENGTH_FACTOR = 1.25;
+export const MIN_OVERRIDE_GUARDS = 2;
+export const JAR_LOOT_BASE = 5;
+export const JAR_LOOT_FACTOR = 1.25;
+export const VALOUR_PER_JAR = 5;
+export const GEAR_NAMES = ["Acid Spears", "Crust Shields"] as const;
+export type Gear = typeof GEAR_NAMES[number];
+export const GEAR_MULTIPLIER = 1.1;
+export const GEAR_BASE_COST = 20;
+export const GEAR_COST_FACTOR = 1.25;
 
 type BuildingEffect = "housing" | "flourCap" | "miller" | "ponderer" | "jobs" | "guardHP";
 export interface BuildingDefinition {

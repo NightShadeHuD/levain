@@ -1,0 +1,128 @@
+import { guardBuildingHpMultiplier } from "./buildings";
+import { canAfford, costOf } from "./cost";
+import {
+  CROCK_HP_FACTOR, FRIDGE_RESEARCH, GEAR_BASE_COST, GEAR_COST_FACTOR, GEAR_MULTIPLIER, GEAR_NAMES,
+  GUARD_BASE_ATTACK, GUARD_BASE_HP, JAR_LOOT_BASE, JAR_LOOT_FACTOR, JARS_PER_SHELF, MAX_FRIDGE_SHELF, MIN_OVERRIDE_GUARDS,
+  MOLD_ATTACK_FACTOR, MOLD_BASE_ATTACK, MOLD_BASE_HP, MOLD_HP_FACTOR, MOLD_JAR_HP_STEP,
+  MONARCH_HP_FACTOR, MONARCH_SHELF_INTERVAL, MORALE_LOSSES, MORALE_STRENGTH_FACTOR,
+  SQUAD_REST_TICKS, STEP_SECONDS, VALOUR_PER_JAR, VALUE_CAP, type Gear,
+} from "./data";
+import { idleCells } from "./jobs";
+import { hasResearch, researchMultiplier } from "./research";
+import { assertPlayableState, type FridgeState, type GameState, type Squad } from "./state";
+
+function moldAttack(shelf: number): number {
+  return Math.min(VALUE_CAP, MOLD_BASE_ATTACK * MOLD_ATTACK_FACTOR ** (shelf - 1));
+}
+
+export function moldStats(shelf: number, jar: number) {
+  let kind: "Jar" | "Crock" | "Monarch" = "Jar";
+  let multiplier = 1;
+  if (jar === JARS_PER_SHELF) {
+    const monarch = shelf % MONARCH_SHELF_INTERVAL === 0;
+    kind = monarch ? "Monarch" : "Crock";
+    multiplier = monarch ? MONARCH_HP_FACTOR : CROCK_HP_FACTOR;
+  }
+  return {
+    kind,
+    hp: Math.min(VALUE_CAP, MOLD_BASE_HP * MOLD_HP_FACTOR ** (shelf - 1) * (1 + MOLD_JAR_HP_STEP * (jar - 1)) * multiplier),
+    attack: moldAttack(shelf),
+  };
+}
+
+export function clearedShelf(fridge: FridgeState): number {
+  return fridge.moldHp === 0 ? fridge.shelf : fridge.shelf - 1;
+}
+
+export function gearCost(state: GameState, gear: Gear): number | null {
+  return costOf(GEAR_BASE_COST, GEAR_COST_FACTOR, state.fridge.gear[gear]);
+}
+
+export function buyGear(state: GameState, gear: Gear): boolean {
+  assertPlayableState(state);
+  if (!GEAR_NAMES.includes(gear) || !hasResearch(state, FRIDGE_RESEARCH)) return false;
+  const price = gearCost(state, gear);
+  if (price === null || !canAfford(state.resources.tang, price)) return false;
+  state.resources.tang -= price;
+  state.fridge.gear[gear] += 1;
+  return true;
+}
+
+export function proposedSquad(state: GameState): Squad {
+  const guards = state.guardTarget;
+  if (guards === 0) return { guards, attack: 0, maxHp: 0, hp: 0 };
+  const attack = Math.min(VALUE_CAP, guards * GUARD_BASE_ATTACK * researchMultiplier(state, "Scoring")
+    * GEAR_MULTIPLIER ** state.fridge.gear["Acid Spears"]);
+  const maxHp = Math.min(VALUE_CAP, guards * GUARD_BASE_HP * researchMultiplier(state, "Lamination")
+    * guardBuildingHpMultiplier(state) * GEAR_MULTIPLIER ** state.fridge.gear["Crust Shields"]);
+  return { guards, attack, maxHp, hp: maxHp };
+}
+
+export function moraleAllows(fridge: FridgeState, squad: Squad): boolean {
+  const last = fridge.lastLoss;
+  if (!last || fridge.losses < MORALE_LOSSES) return true;
+  return (squad.attack / last.attack) * (squad.maxHp / last.maxHp) >= MORALE_STRENGTH_FACTOR;
+}
+
+function recruit(state: GameState, override = false): boolean {
+  const { fridge, guardTarget: guards } = state;
+  if (fridge.squad || fridge.restTicks > 0 || fridge.moldHp === 0 || guards === 0 || guards > idleCells(state)) return false;
+  if (!hasResearch(state, FRIDGE_RESEARCH)) return false;
+  const squad = proposedSquad(state);
+  const allowed = moraleAllows(fridge, squad);
+  if (override && (allowed || fridge.overrideUsed || guards < MIN_OVERRIDE_GUARDS)) return false;
+  if (!override && !allowed) return false;
+  if (override) fridge.overrideUsed = true;
+  fridge.squad = squad;
+  return true;
+}
+
+export function overrideMorale(state: GameState): boolean {
+  assertPlayableState(state);
+  return recruit(state, true);
+}
+
+function clearJar(state: GameState, squad: Squad): void {
+  const { fridge, resources } = state;
+  const loot = Math.min(VALUE_CAP, JAR_LOOT_BASE * JAR_LOOT_FACTOR ** (fridge.shelf - 1));
+  resources.flour = Math.min(state.flourCap, resources.flour + loot);
+  resources.rise = Math.min(VALUE_CAP, resources.rise + loot);
+  resources.tang = Math.min(VALUE_CAP, resources.tang + loot);
+  state.tallies.valour = Math.min(VALUE_CAP, state.tallies.valour + VALOUR_PER_JAR);
+  fridge.losses = 0;
+  fridge.lastLoss = null;
+  fridge.overrideUsed = false;
+  if (fridge.jar === JARS_PER_SHELF) {
+    if (fridge.shelf === MAX_FRIDGE_SHELF) {
+      fridge.squad = null;
+      return;
+    }
+    fridge.shelf += 1;
+    fridge.jar = 1;
+  } else {
+    fridge.jar += 1;
+  }
+  fridge.moldHp = moldStats(fridge.shelf, fridge.jar).hp;
+  if (squad.guards !== state.guardTarget) fridge.squad = null;
+}
+
+export function runFridgeTick(state: GameState): void {
+  const { fridge } = state;
+  if (fridge.moldHp === 0) return;
+  if (fridge.restTicks > 0) fridge.restTicks -= 1;
+  if (!fridge.squad) recruit(state);
+  const squad = fridge.squad;
+  if (!squad) return;
+  fridge.moldHp = Math.max(0, fridge.moldHp - squad.attack * STEP_SECONDS);
+  if (fridge.moldHp === 0) {
+    clearJar(state, squad);
+    return;
+  }
+  squad.hp = Math.max(0, squad.hp - moldAttack(fridge.shelf) * STEP_SECONDS);
+  if (squad.hp > 0) return;
+  state.cells -= Math.floor(squad.guards / 2);
+  fridge.squad = null;
+  fridge.restTicks = SQUAD_REST_TICKS;
+  fridge.losses = Math.min(MORALE_LOSSES, fridge.losses + 1);
+  fridge.lastLoss = { attack: squad.attack, maxHp: squad.maxHp };
+}

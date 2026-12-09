@@ -1,7 +1,26 @@
-import { BUILDING_NAMES, DEFAULT_HYDRATION, FEED_MAX_PER_SECOND, HYDRATION_SCALE, MAX_HYDRATION, MIN_HYDRATION, RESOURCE_NAMES, SAVE_VERSION, STARTING_CELLS, STARTING_FLOUR_CAP, STARTING_TABS, STEP_MICROS, VALUE_CAP, WORKER_JOBS, type BuildingName, type Tab, type WorkerJob } from "./data";
+import {
+  BUILDING_NAMES, DEFAULT_HYDRATION, FEED_MAX_PER_SECOND, GEAR_NAMES, HYDRATION_SCALE, JARS_PER_SHELF,
+  MAX_FRIDGE_SHELF, MAX_HYDRATION, MIN_HYDRATION, MOLD_BASE_HP, MORALE_LOSSES, RESOURCE_NAMES,
+  SAVE_VERSION, SQUAD_REST_TICKS, STARTING_CELLS, STARTING_FLOUR_CAP, STARTING_TABS, STEP_MICROS,
+  VALUE_CAP, WORKER_JOBS, type BuildingName, type Gear, type Tab, type WorkerJob,
+} from "./data";
 import { makeRng, type Rng } from "./rng";
 
 export type ResourceName = typeof RESOURCE_NAMES[number];
+
+export interface GuardStats { attack: number; maxHp: number }
+export interface Squad extends GuardStats { guards: number; hp: number }
+export interface FridgeState {
+  shelf: number;
+  jar: number;
+  moldHp: number;
+  squad: Squad | null;
+  restTicks: number;
+  losses: number;
+  lastLoss: GuardStats | null;
+  overrideUsed: boolean;
+  gear: Record<Gear, number>;
+}
 
 export interface GameState {
   version: number;
@@ -17,6 +36,7 @@ export interface GameState {
   research: string[];
   jobs: Record<WorkerJob, number>;
   guardTarget: number;
+  fridge: FridgeState;
   buildings: Record<BuildingName, number>;
   hydration: number;
   treatises: number;
@@ -39,6 +59,18 @@ export function workerCount(state: GameState): number {
   return WORKER_JOBS.reduce((total, job) => total + state.jobs[job], 0);
 }
 
+export function committedGuards(state: GameState): number {
+  return state.fridge.squad?.guards ?? 0;
+}
+
+export function newFridge(): FridgeState {
+  return {
+    shelf: 1, jar: 1, moldHp: MOLD_BASE_HP, squad: null, restTicks: 0,
+    losses: 0, lastLoss: null, overrideUsed: false,
+    gear: { "Acid Spears": 0, "Crust Shields": 0 },
+  };
+}
+
 export function newGame(seed: number): GameState {
   if (!Number.isSafeInteger(seed)) throw new RangeError("Seed must be a safe integer");
   return {
@@ -55,6 +87,7 @@ export function newGame(seed: number): GameState {
     research: [],
     jobs: emptyJobs(),
     guardTarget: 0,
+    fridge: newFridge(),
     buildings: emptyBuildings(),
     hydration: DEFAULT_HYDRATION,
     treatises: 0,
@@ -72,6 +105,47 @@ function assertAmount(value: number, field: string): void {
   }
 }
 
+function assertGuardStats(stats: GuardStats, field: string): void {
+  assertAmount(stats.attack, `${field}.attack`);
+  assertAmount(stats.maxHp, `${field}.maxHp`);
+  if (stats.attack === 0 || stats.maxHp === 0) throw new RangeError(`${field} must have positive attack and HP`);
+}
+
+function assertFridge(state: GameState): void {
+  const fridge = state.fridge;
+  if (!Number.isSafeInteger(fridge.shelf) || fridge.shelf < 1 || fridge.shelf > MAX_FRIDGE_SHELF) {
+    throw new RangeError("Invalid fridge shelf");
+  }
+  if (!Number.isSafeInteger(fridge.jar) || fridge.jar < 1 || fridge.jar > JARS_PER_SHELF) {
+    throw new RangeError("Invalid fridge jar");
+  }
+  assertAmount(fridge.moldHp, "fridge.moldHp");
+  if (fridge.moldHp === 0 && (fridge.shelf !== MAX_FRIDGE_SHELF || fridge.jar !== JARS_PER_SHELF
+      || fridge.restTicks !== 0 || fridge.losses !== 0)) throw new RangeError("Only the final cleared mold has zero HP");
+  for (const gear of GEAR_NAMES) {
+    if (!Number.isSafeInteger(fridge.gear[gear]) || fridge.gear[gear] < 0) throw new RangeError(`Invalid ${gear} level`);
+  }
+  if (!Number.isSafeInteger(fridge.restTicks) || fridge.restTicks < 0 || fridge.restTicks > SQUAD_REST_TICKS) {
+    throw new RangeError("Invalid squad recovery time");
+  }
+  if (!Number.isSafeInteger(fridge.losses) || fridge.losses < 0 || fridge.losses > MORALE_LOSSES
+      || (fridge.losses === 0) !== (fridge.lastLoss === null) || (fridge.restTicks > 0 && fridge.losses === 0)
+      || (fridge.overrideUsed && fridge.losses < MORALE_LOSSES)) {
+    throw new RangeError("Invalid squad morale");
+  }
+  if (fridge.lastLoss) assertGuardStats(fridge.lastLoss, "fridge.lastLoss");
+  const squad = fridge.squad;
+  if (!squad) return;
+  assertGuardStats(squad, "fridge.squad");
+  assertAmount(squad.hp, "fridge.squad.hp");
+  if (squad.hp === 0 || squad.hp > squad.maxHp || fridge.restTicks > 0 || fridge.moldHp === 0) {
+    throw new RangeError("Invalid active squad HP or recovery time");
+  }
+  if (!Number.isSafeInteger(squad.guards) || squad.guards < 1 || squad.guards > state.cells - workerCount(state)) {
+    throw new RangeError("Squad and job assignments exceed cells");
+  }
+}
+
 export function assertPlayableState(state: GameState): void {
   for (const name of RESOURCE_NAMES) assertAmount(state.resources[name], `resources.${name}`);
   assertAmount(state.cells, "cells");
@@ -83,6 +157,7 @@ export function assertPlayableState(state: GameState): void {
   }
   if (!Number.isSafeInteger(workerCount(state))) throw new RangeError("Invalid total worker count");
   if (!Number.isSafeInteger(state.guardTarget) || state.guardTarget < 0) throw new RangeError("Invalid guard target");
+  assertFridge(state);
   for (const name of BUILDING_NAMES) {
     if (!Number.isSafeInteger(state.buildings[name]) || state.buildings[name] < 0) throw new RangeError(`Invalid ${name} count`);
   }

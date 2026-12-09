@@ -1,0 +1,23 @@
+{
+  "version": 6,
+  "saveCounter": 4,
+  "lastSeenMs": 1234000,
+  "rng": { "state": 6 },
+  "ticks": 123,
+  "carryMicros": 20000,
+  "resources": { "flour": 25, "sugar": 0, "rise": 0, "tang": 0, "murmurs": 1, "crackers": 0 },
+  "cells": 10,
+  "housing": 10,
+  "flourCap": 500,
+  "research": ["Diastase", "Fermentation", "Symbiosis", "Acid Wall"],
+  "jobs": { "miller": 2, "ponderer": 0, "enzymer": 0, "fermenter": 0, "sourer": 0 },
+  "guardTarget": 6,
+  "buildings": { "Bubble": 0, "Pantry": 0, "Bran Mill": 0, "Archive": 0, "Warm Spot": 0, "Gluten Hall": 0, "Acid Bastion": 0, "Crumb Cathedral": 0 },
+  "hydration": 1,
+  "treatises": 0,
+  "peakFlour": 25,
+  "murmursEver": 1,
+  "revealed": ["Jar", "Settings", "Work", "Murmurs", "Build", "Fridge"],
+  "tallies": { "devotion": 0, "thought": 0, "valour": 0 },
+  "feedTimes": []
+}

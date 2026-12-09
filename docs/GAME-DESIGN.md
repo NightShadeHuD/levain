@@ -222,15 +222,19 @@ steer them.
 
 - The player sets the **guard target** G. Guards are taken from idle cells: **a squad forms only when G
   idle cells are free**, all at once. Until then the Fridge tab says "Waiting for N idle cells".
+- Active guards cannot work or count toward idle growth or Discard. A zero target prevents the next squad
+  from forming. Target changes take effect after the current jar or after a defeat.
 - Squad attack per second: `G × 1 × attackMult`. Squad HP: `G × 10 × hpMult`.
 - **Gear** (bought with Tang, kept until the bake): Acid Spears (attack ×1.1 a level) and Crust Shields
-  (HP ×1.1 a level), each costing `20 × 1.25^level` tang.
+  (HP ×1.1 a level), each costing `20 × 1.25^level` tang. The squad takes its attack and starting HP into
+  battle when it forms. Later purchases apply to the next squad.
 
 ### 5.3 A fight
 
 Each step: the squad hits the mold for `attack × dt`. If the mold's HP reaches 0, the jar is cleared, its
 reward is paid, the next mold appears at full HP, and that mold does not hit back in this step. Leftover
-damage is lost. Otherwise the mold hits the squad for `attack × dt`.
+damage is lost. A winning squad carries its remaining HP into the next fight. It returns home if the
+guard target changed or the last jar was cleared. Otherwise the mold hits the squad for `attack × dt`.
 
 **When the squad's HP reaches 0:** half the guards (rounded down) die and leave the jar for good; the
 rest come home wounded and are idle again. The mold keeps the damage it has taken. A new squad may form
@@ -241,11 +245,13 @@ after 10 s.
 **After 3 lost squads on the same jar, the guards refuse to march** until a new squad would be at least
 25% stronger than the last one that lost (strength = attack × HP). The Fridge tab says so, and shows the
 strength needed. This stops a jar from bleeding to death on a mold it cannot beat. The player can order
-a march anyway.
+one march against that mold, with at least two guards and only after the recovery time ends.
 
 ### 5.5 Rewards and milestones
 
-- **A cleared jar** pays `5 × 1.25^(s−1)` flour, rise and tang, each × lootMult.
+- **A cleared jar** pays `5 × 1.25^(s−1)` flour, rise and tang, each × lootMult. Clamp each grant to the
+  resource's cap. The current shelf advances after its Crock. The cleared-shelf count only increases
+  after that Crock is beaten, including the last shelf.
 - **A cleared Crock from shelf 5 on** banks Mother: `round(4 × 1.1^(s−5)) × motherMult`. Banked Mother is
   shown, and claimed at a bake.
 - **A Mold Monarch** drops an heirloom strain (section 7) and has a name and a voice (section 5.7).

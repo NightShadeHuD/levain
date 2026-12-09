@@ -7,10 +7,10 @@ import {
 import { applyGrowth, requestGrowth } from "./growth";
 import { hasResearch, researchMultiplier, treatiseMultiplier } from "./research";
 import { recordFlour, recordMurmurs } from "./reveal";
-import { assertPlayableState, workerCount, type GameState } from "./state";
+import { assertPlayableState, committedGuards, workerCount, type GameState } from "./state";
 
 export function idleCells(state: GameState): number {
-  return Math.max(0, state.cells - workerCount(state));
+  return Math.max(0, state.cells - workerCount(state) - committedGuards(state));
 }
 
 export function assign(state: GameState, job: Job, count: number): boolean {
@@ -25,13 +25,13 @@ export function assign(state: GameState, job: Job, count: number): boolean {
 
   if (!WORKER_JOBS.includes(job)) return false;
   const total = workerCount(state) - state.jobs[job] + count;
-  if (!Number.isSafeInteger(total) || total > state.cells) return false;
+  if (!Number.isSafeInteger(total) || total > state.cells - committedGuards(state)) return false;
   state.jobs[job] = count;
   return true;
 }
 
 export function fitJobs(state: GameState): void {
-  let excess = Math.max(0, workerCount(state) - Math.floor(state.cells));
+  let excess = Math.max(0, workerCount(state) - Math.floor(state.cells - committedGuards(state)));
   for (const job of CUT_ORDER) {
     if (excess === 0) break;
     const cut = Math.min(excess, state.jobs[job]);
