@@ -23,19 +23,19 @@ finding**: say so, do not reconcile it silently.
 ## 3. Current state
 
 ```
-REVISION:   T-7 done at 2df4b6a, 2026-12-09
-SUITE:      40 passed, 0 failed, 0 skipped (tracked floor 40)
-GATES:      19 of 25 passed, 6 unconfigured, all 4 T-7 breaks caught. See SPEC §5 for the command.
+REVISION:   T-8 done at fa01f73, 2026-12-09
+SUITE:      42 passed, 0 failed, 0 skipped (tracked floor 42)
+GATES:      19 of 25 passed, 6 unconfigured, both T-8 breaks caught. See SPEC §5 for the command.
 CREW:       Codex builds and self-reviews. Record the review in the crew log.
-NEXT:       T-8 (research). Brief docs/briefs/T-8.md.
-NOT DONE:   T-8 and the later rows in the plan. Research names are present for gates, with no research purchase yet.
+NEXT:       T-31 (Hydration and Discard). Brief docs/briefs/T-31.md.
+NOT DONE:   T-31 and the later rows in the plan. The core is tested. The page is still a placeholder.
 ```
 
 ## 4. Next action
 
 ```
-T-8: make research purchases follow the complete table and prerequisites. Use one research lookup for Feed, job and building locks.
-Update the save's known research list and apply the job and Pantry effects. Expose the multipliers later tasks need for combat, Mother and Flavor.
+T-31: add the Hydration and Discard actions. Use the existing idle-cell and per-tick production logic and migrate the new hydration field.
+Add the player controls when the page lands in T-10.
 Safety: keep the existing tests and floor protection. Every configured gate must reach a verdict.
 ```
 
