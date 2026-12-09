@@ -23,20 +23,20 @@ finding**: say so, do not reconcile it silently.
 ## 3. Current state
 
 ```
-REVISION:   T-2b done at 3859cc8, 2026-11-26
-SUITE:      11 passed, 0 failed, 0 skipped (floor 5)
-GATES:      19 of 24 pass, 5 skipped as unconfigured, 0 could not judge; all 3 of T-2b's breaks caught by their checks
-CREW:       Kilo, local models. Start `kilo`: it opens on the First Officer
-NEXT:       T-3 (GameState, step, the Feed action, the guard test); brief: docs/briefs/T-3.md
-NOT DONE:   everything after T-3, in the Plan table
+REVISION:   T-2c done at 36f3f9a, 2026-12-09
+SUITE:      16 passed, 0 failed, 0 skipped (tracked floor 16)
+GATES:      19 of 25 passed, 6 unconfigured, all 5 T-2c breaks caught. See SPEC §5 for the command.
+CREW:       Codex builds and self-reviews. Record the review in the crew log.
+NEXT:       T-3 (GameState, step, Feed and modifiers). Update its brief for the approved audit decisions.
+NOT DONE:   T-3 and the later rows in the plan. No game loop or save codec yet.
 ```
 
 ## 4. Next action
 
 ```
-T-3: build docs/briefs/T-3.md. Risk medium: wardroom, engineer, verifier, inspector, then commit.
-It is next because it is the next open row in the plan table; its state and step function are what every later task builds on.
-Safety: every T-1, T-2 and T-2b test still passes; no gate may say COULD NOT JUDGE before a commit.
+T-3: revise docs/briefs/T-3.md for fixed integer ticks, real-time Feed throttling and visible failure on invalid state.
+Build it with the existing deterministic RNG and numeric cap. Review the diff against the revised brief, run the full gates with its breaks, then commit.
+Safety: keep the existing tests and floor protection. Every configured gate must reach a verdict.
 ```
 
 Work rules for every task:

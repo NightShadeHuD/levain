@@ -65,3 +65,5 @@ Bulk quotes now sum single quotes for growing prices. Buy Max uses that same sum
 19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
   6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
 ```
+
+The first local commit inherited a personal Git address. The post-commit privacy gate caught it. Codex amended the unpushed commit using the address required by `gate.config`. Set the no-reply address on each local commit command so verification does not depend on global Git settings.
