@@ -1,13 +1,17 @@
-import { AUTOLYSE_RESEARCH, FEED_MAX_PER_SECOND, FEED_WINDOW_MS, MAX_RNG_STATE, RESOURCE_NAMES, SAVE_MAX_BYTES, SAVE_VERSION, VALUE_CAP } from "./data";
-import { assertPlayableState, type GameState } from "./state";
+import { AUTOLYSE_RESEARCH, FEED_MAX_PER_SECOND, FEED_WINDOW_MS, JOB_REQUIREMENTS, MAX_RNG_STATE, RESOURCE_NAMES, SAVE_MAX_BYTES, SAVE_VERSION, VALUE_CAP, WORKER_JOBS } from "./data";
+import { assertPlayableState, emptyJobs, workerCount, type GameState } from "./state";
 
 type Fields = Record<string, unknown>;
 type LoadResult = { ok: true; state: GameState } | { ok: false; problem: string };
 type Migration = (old: Fields) => Fields;
 
-const MIGRATIONS = new Map<number, Migration>();
-const SAVE_FIELDS = ["version", "saveCounter", "lastSeenMs", "rng", "ticks", "carryMicros", "resources",
+const V1_SAVE_FIELDS = ["version", "saveCounter", "lastSeenMs", "rng", "ticks", "carryMicros", "resources",
   "cells", "housing", "flourCap", "research", "feedTimes", "tallies"];
+const SAVE_FIELDS = [...V1_SAVE_FIELDS, "jobs", "guardTarget"];
+const MIGRATIONS = new Map<number, Migration>([[1, old => {
+  checkFields(old, "", V1_SAVE_FIELDS);
+  return { ...old, version: 2, jobs: emptyJobs(), guardTarget: 0 };
+}]]);
 const TALLY_FIELDS = ["devotion", "thought", "valour"];
 const MAX_BASE64_LENGTH = 4 * Math.ceil(SAVE_MAX_BYTES / 3);
 
@@ -55,7 +59,7 @@ function counterList(value: unknown, field: string): number[] {
 
 function readResearch(value: unknown): string[] {
   if (!Array.isArray(value)) throw new TypeError("research must be a list");
-  const known = new Set<string>([AUTOLYSE_RESEARCH]);
+  const known = new Set<string>([AUTOLYSE_RESEARCH, ...Object.values(JOB_REQUIREMENTS)]);
   const seen = new Set<string>();
   for (const entry of value) {
     if (typeof entry !== "string" || !known.has(entry)) {
@@ -86,6 +90,10 @@ function readState(root: Fields): GameState {
   const resources = Object.fromEntries(RESOURCE_NAMES.map(name => [name, amount(resourceFields[name], `resources.${name}`)])) as GameState["resources"];
   const tallies = object(root.tallies, "tallies");
   checkFields(tallies, "tallies.", TALLY_FIELDS);
+  const jobFields = object(root.jobs, "jobs");
+  checkFields(jobFields, "jobs.", WORKER_JOBS);
+  const jobs = emptyJobs();
+  for (const job of WORKER_JOBS) jobs[job] = counter(jobFields[job], `jobs.${job}`);
 
   const state: GameState = {
     version: SAVE_VERSION,
@@ -99,6 +107,8 @@ function readState(root: Fields): GameState {
     housing: amount(root.housing, "housing"),
     flourCap: amount(root.flourCap, "flourCap"),
     research: readResearch(root.research),
+    jobs,
+    guardTarget: counter(root.guardTarget, "guardTarget"),
     feedTimes: counterList(root.feedTimes, "feedTimes"),
     tallies: {
       devotion: amount(tallies.devotion, "tallies.devotion"),
@@ -107,6 +117,17 @@ function readState(root: Fields): GameState {
     },
   };
   assertPlayableState(state);
+  if (workerCount(state) > state.cells) throw new RangeError("Job assignments exceed cells");
+  for (const job of WORKER_JOBS) {
+    const required = JOB_REQUIREMENTS[job];
+    if (jobs[job] > 0 && required && !state.research.includes(required)) {
+      throw new RangeError(`jobs.${job} requires ${required}`);
+    }
+  }
+  const guardResearch = JOB_REQUIREMENTS.guard;
+  if (state.guardTarget > 0 && guardResearch && !state.research.includes(guardResearch)) {
+    throw new RangeError(`guardTarget requires ${guardResearch}`);
+  }
   return state;
 }
 

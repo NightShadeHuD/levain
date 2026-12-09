@@ -104,3 +104,16 @@ Two isolated mutation runs stalled. The second inverted the negative-duration gu
 19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
   6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
 ```
+
+### 2026-12-09 T-6: jobs, sugar sharing and save v2
+
+Jobs now produce in design order and share short sugar with idle growth. Workers are cut in order after a loss. The guard target stays separate until squads land. Saves at version 1 migrate into empty worker assignments with a zero guard target.
+
+Self-review found that a signed-zero assignment could produce state the codec would refuse. The action now rejects that input and the tests cover it. The first test of job cuts also expected the idle count before Ponderers and Enzymers ran. The fixture now accounts for births funded by the remaining Millers and Enzymer in that tick.
+
+`SUITE_TIMEOUT=15 PLANTED_SECONDS=full bash tests/gates.sh --breaks-from docs/briefs/T-6.md` reported `36 tests, 36 executed, 0 failed, 0 skipped` and caught all five T-6 breaks.
+
+```text
+19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
+  6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
+```

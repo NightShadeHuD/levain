@@ -11,7 +11,10 @@ test("save: round trip gives an identical state", () => {
   const state = newGame(203);
   state.saveCounter = 9;
   state.lastSeenMs = 7000;
-  state.research.push("Autolyse");
+  state.research.push("Diastase", "Fermentation", "Autolyse", "Symbiosis", "Acid Wall");
+  state.jobs.miller = 3;
+  state.jobs.enzymer = 1;
+  state.guardTarget = 20;
   state.resources.tang = 5.25;
   step(state, 0.15);
   feed(state, 6000);
@@ -53,11 +56,11 @@ test("save: every old version migrates", () => {
 
 test("save: a newer version is refused", () => {
   const active = newGame(8);
-  const newer = { ...active, version: 2, futureField: true };
+  const newer = { ...active, version: 3, futureField: true };
   const before = structuredClone(active);
   expect(importText(JSON.stringify(newer))).toEqual({
     ok: false,
-    problem: "Made by a newer version of Levain (2); this is version 1",
+    problem: "Made by a newer version of Levain (3); this is version 2",
   });
   expect(active).toEqual(before);
 });
@@ -75,6 +78,9 @@ test("save: invalid types and inconsistent fields are refused", () => {
     [{ ...original, resources: { ...original.resources, sugar: 501 } }, /flourCap/],
     [{ ...original, feedTimes: [100, 99] }, /Feed timestamps/],
     [{ ...original, feedTimes: [100, 1100] }, /less than one second/],
+    [{ ...original, jobs: { ...original.jobs, ponderer: 11 } }, /assignments exceed cells/],
+    [{ ...original, jobs: { ...original.jobs, sourer: 1 } }, /jobs\.sourer requires Symbiosis/],
+    [{ ...original, guardTarget: 1 }, /guardTarget requires Acid Wall/],
     [{ ...original, research: ["Autolyse", "Autolyse"] }, /Duplicate research name/],
     [{ ...original, unexpected: true }, /Unknown field unexpected/],
   ] as const;

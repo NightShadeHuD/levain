@@ -1,0 +1,73 @@
+import { hasResearch } from "./actions";
+import {
+  CUT_ORDER, ENZYMER_FLOUR_PER_SECOND, FERMENTER_RISE_PER_SECOND, FERMENTER_SUGAR_PER_SECOND,
+  JOB_REQUIREMENTS, MILLER_FLOUR_PER_SECOND, MURMURS_PER_THOUGHT, PONDERER_MURMURS_PER_SECOND,
+  SOURER_SUGAR_PER_SECOND, SOURER_TANG_PER_SECOND, STEP_SECONDS, VALUE_CAP, WORKER_JOBS, type Job,
+} from "./data";
+import { applyGrowth, requestGrowth } from "./growth";
+import { assertPlayableState, workerCount, type GameState } from "./state";
+
+export function idleCells(state: GameState): number {
+  return Math.max(0, state.cells - workerCount(state));
+}
+
+export function assign(state: GameState, job: Job, count: number): boolean {
+  assertPlayableState(state);
+  if (!Number.isSafeInteger(count) || count < 0 || Object.is(count, -0)) return false;
+  const needed = JOB_REQUIREMENTS[job];
+  if (count > 0 && needed && !hasResearch(state, needed)) return false;
+  if (job === "guard") {
+    state.guardTarget = count;
+    return true;
+  }
+
+  if (!WORKER_JOBS.includes(job)) return false;
+  const total = workerCount(state) - state.jobs[job] + count;
+  if (!Number.isSafeInteger(total) || total > state.cells) return false;
+  state.jobs[job] = count;
+  return true;
+}
+
+export function fitJobs(state: GameState): void {
+  let excess = Math.max(0, workerCount(state) - Math.floor(state.cells));
+  for (const job of CUT_ORDER) {
+    if (excess === 0) break;
+    const cut = Math.min(excess, state.jobs[job]);
+    state.jobs[job] -= cut;
+    excess -= cut;
+  }
+}
+
+function shareSugar(state: GameState): void {
+  const { jobs, resources } = state;
+  const growth = requestGrowth(state, idleCells(state));
+  const fermenterInput = jobs.fermenter * FERMENTER_SUGAR_PER_SECOND * STEP_SECONDS;
+  const sourerInput = jobs.sourer * SOURER_SUGAR_PER_SECOND * STEP_SECONDS;
+  const total = growth.sugar + fermenterInput + sourerInput;
+  if (total === 0) return;
+
+  const sugar = resources.sugar;
+  const share = Math.min(1, sugar / total);
+  resources.sugar = Math.max(0, sugar - total);
+  applyGrowth(state, growth, share);
+  resources.rise = Math.min(VALUE_CAP, resources.rise + jobs.fermenter * FERMENTER_RISE_PER_SECOND * STEP_SECONDS * share);
+  resources.tang = Math.min(VALUE_CAP, resources.tang + jobs.sourer * SOURER_TANG_PER_SECOND * STEP_SECONDS * share);
+}
+
+export function runJobsTick(state: GameState): void {
+  fitJobs(state);
+  const { jobs, resources } = state;
+  resources.flour += jobs.miller * MILLER_FLOUR_PER_SECOND * STEP_SECONDS;
+  const murmurs = jobs.ponderer * PONDERER_MURMURS_PER_SECOND * STEP_SECONDS;
+  resources.murmurs = Math.min(VALUE_CAP, resources.murmurs + murmurs);
+  state.tallies.thought = Math.min(VALUE_CAP, state.tallies.thought + murmurs / MURMURS_PER_THOUGHT);
+
+  const enzymerInput = jobs.enzymer * ENZYMER_FLOUR_PER_SECOND * STEP_SECONDS;
+  const converted = Math.min(state.resources.flour, enzymerInput);
+  resources.flour -= converted;
+  resources.sugar += converted;
+
+  shareSugar(state);
+  resources.flour = Math.min(state.flourCap, resources.flour);
+  resources.sugar = Math.min(state.flourCap, resources.sugar);
+}

@@ -1,5 +1,5 @@
 import { MAX_ADVANCE_SECONDS, MICROS_PER_SECOND, STEP_MICROS } from "./data";
-import { applyGrowth, requestGrowth } from "./growth";
+import { runJobsTick } from "./jobs";
 import { assertPlayableState, type GameState } from "./state";
 
 export function batchSeconds(state: GameState): number {
@@ -16,12 +16,7 @@ export function step(state: GameState, seconds: number): void {
   if (!Number.isSafeInteger(state.ticks + completeTicks)) throw new RangeError("Batch clock exceeded its safe range");
 
   for (let remaining = completeTicks; remaining !== 0; remaining -= 1) {
-    const growth = requestGrowth(state, state.cells);
-    if (growth.sugar > 0 && state.resources.sugar > 0) {
-      const spent = Math.min(growth.sugar, state.resources.sugar);
-      state.resources.sugar -= spent;
-      applyGrowth(state, growth, spent / growth.sugar);
-    }
+    runJobsTick(state);
     state.ticks += 1;
   }
   state.carryMicros = elapsed % STEP_MICROS;

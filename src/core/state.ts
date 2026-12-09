@@ -1,4 +1,4 @@
-import { FEED_MAX_PER_SECOND, RESOURCE_NAMES, SAVE_VERSION, STARTING_CELLS, STARTING_FLOUR_CAP, STEP_MICROS, VALUE_CAP } from "./data";
+import { FEED_MAX_PER_SECOND, RESOURCE_NAMES, SAVE_VERSION, STARTING_CELLS, STARTING_FLOUR_CAP, STEP_MICROS, VALUE_CAP, WORKER_JOBS, type WorkerJob } from "./data";
 import { makeRng, type Rng } from "./rng";
 
 export type ResourceName = typeof RESOURCE_NAMES[number];
@@ -15,8 +15,18 @@ export interface GameState {
   housing: number;
   flourCap: number;
   research: string[];
+  jobs: Record<WorkerJob, number>;
+  guardTarget: number;
   feedTimes: number[];
   tallies: { devotion: number; thought: number; valour: number };
+}
+
+export function emptyJobs(): GameState["jobs"] {
+  return { miller: 0, ponderer: 0, enzymer: 0, fermenter: 0, sourer: 0 };
+}
+
+export function workerCount(state: GameState): number {
+  return WORKER_JOBS.reduce((total, job) => total + state.jobs[job], 0);
 }
 
 export function newGame(seed: number): GameState {
@@ -33,6 +43,8 @@ export function newGame(seed: number): GameState {
     housing: STARTING_CELLS,
     flourCap: STARTING_FLOUR_CAP,
     research: [],
+    jobs: emptyJobs(),
+    guardTarget: 0,
     feedTimes: [],
     tallies: { devotion: 0, thought: 0, valour: 0 },
   };
@@ -50,6 +62,11 @@ export function assertPlayableState(state: GameState): void {
   assertAmount(state.housing, "housing");
   assertAmount(state.flourCap, "flourCap");
   for (const [name, value] of Object.entries(state.tallies)) assertAmount(value, `tallies.${name}`);
+  for (const job of WORKER_JOBS) {
+    if (!Number.isSafeInteger(state.jobs[job]) || state.jobs[job] < 0) throw new RangeError(`Invalid ${job} count`);
+  }
+  if (!Number.isSafeInteger(workerCount(state))) throw new RangeError("Invalid total worker count");
+  if (!Number.isSafeInteger(state.guardTarget) || state.guardTarget < 0) throw new RangeError("Invalid guard target");
 
   if (state.cells > state.housing) throw new RangeError("cells exceed housing");
   if (state.resources.flour > state.flourCap || state.resources.sugar > state.flourCap) {

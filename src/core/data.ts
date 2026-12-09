@@ -8,7 +8,7 @@ export const SCIENTIFIC_START_EXPONENT = 3;
 export const VALUE_CAP = 1e300;
 export const MIN_GROWING_PRICE_FACTOR = 1.1;
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 export const SAVE_MAX_BYTES = 512 * 1024;
 export const MAX_RNG_STATE = 0xffff_ffff;
 export const RESOURCE_NAMES = ["flour", "sugar", "rise", "tang", "murmurs", "crackers"] as const;
@@ -28,3 +28,19 @@ export const BONUS_MIN_FACTOR = 0.1;
 
 export const GROWTH_RATE = 0.05;
 export const BIRTH_SUGAR = 0.2;
+
+export const WORKER_JOBS = ["miller", "ponderer", "enzymer", "fermenter", "sourer"] as const;
+export type WorkerJob = typeof WORKER_JOBS[number];
+export type Job = WorkerJob | "guard";
+export const JOB_REQUIREMENTS: Partial<Record<Job, string>> = {
+  enzymer: "Diastase", fermenter: "Fermentation", sourer: "Symbiosis", guard: "Acid Wall",
+};
+export const CUT_ORDER = ["ponderer", "sourer", "fermenter", "enzymer", "miller"] as const;
+export const MILLER_FLOUR_PER_SECOND = 0.4;
+export const PONDERER_MURMURS_PER_SECOND = 0.1;
+export const ENZYMER_FLOUR_PER_SECOND = 0.5;
+export const FERMENTER_SUGAR_PER_SECOND = 0.3;
+export const FERMENTER_RISE_PER_SECOND = 0.3;
+export const SOURER_SUGAR_PER_SECOND = 0.3;
+export const SOURER_TANG_PER_SECOND = 0.2;
+export const MURMURS_PER_THOUGHT = 10;
