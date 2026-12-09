@@ -23,19 +23,19 @@ finding**: say so, do not reconcile it silently.
 ## 3. Current state
 
 ```
-REVISION:   T-8 done at fa01f73, 2026-12-09
-SUITE:      42 passed, 0 failed, 0 skipped (tracked floor 42)
-GATES:      19 of 25 passed, 6 unconfigured, both T-8 breaks caught. See SPEC §5 for the command.
+REVISION:   T-31 done at afe1da0, 2026-12-09
+SUITE:      44 passed, 0 failed, 0 skipped (tracked floor 44)
+GATES:      19 of 25 passed, 6 unconfigured, both T-31 breaks caught. See SPEC §5 for the command.
 CREW:       Codex builds and self-reviews. Record the review in the crew log.
-NEXT:       T-31 (Hydration and Discard). Brief docs/briefs/T-31.md.
-NOT DONE:   T-31 and the later rows in the plan. The core is tested. The page is still a placeholder.
+NEXT:       T-34 (Treatises). Brief docs/briefs/T-34.md.
+NOT DONE:   T-34 and the later rows in the plan. The page is still a placeholder.
 ```
 
 ## 4. Next action
 
 ```
-T-31: add the Hydration and Discard actions. Use the existing idle-cell and per-tick production logic and migrate the new hydration field.
-Add the player controls when the page lands in T-10.
+T-34: make Treatises available when all research has been bought. Use the shared price helper and apply output modifiers in the existing job tick.
+Preserve the older save fixtures while adding the Treatise count. The page control belongs in T-10.
 Safety: keep the existing tests and floor protection. Every configured gate must reach a verdict.
 ```
 

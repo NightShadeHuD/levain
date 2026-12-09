@@ -243,7 +243,7 @@ row's State when it changes. Strike a dropped task through with the reason, and 
 | T-6 | 1 One batch | Jobs: assign, unassign, rates, inputs and migration of saved assignments. **Risk: medium.** | AC-15, AC-16, AC-76, AC-55 | D-6, D-7 | done at `4c9604f` |
 | T-7 | 1 One batch | Buildings: buy one, buy most affordable, effects and migration of building counts. **Risk: medium.** | AC-17, AC-59 | D-6, D-7 | done at `2df4b6a` |
 | T-8 | 1 One batch | Research: the table, prerequisites, unlock flags. **Risk: low.** | AC-18 | D-7 | done at `fa01f73` |
-| T-31 | 1 One batch | Hydration and Discard (design 4.4, 4.6). **Risk: low.** | AC-60, AC-61 | D-7 | ☐ |
+| T-31 | 1 One batch | Hydration and Discard (design 4.4, 4.6). **Risk: low.** | AC-60, AC-61 | D-7 | done at `afe1da0` |
 | T-34 | 1 One batch | Treatises (design 4.7). **Risk: low.** | AC-68 | D-7 | ☐ |
 | T-9 | 1 One batch | Reveal rules: which tabs and buttons show, from the state. **Risk: low.** | AC-19 | D-2 | ☐ |
 | T-10 | 1 One batch | The page: panels for Jar, Work, Build, Murmurs; the jar canvas; the game loop and autosave every 30 s. **Risk: medium.** | AC-1, AC-20 | D-1, D-11 | ☐ |
@@ -291,3 +291,4 @@ State is one of: ☐ not started, in progress, done at `<sha>`, ~~dropped~~ with
 | 2026-12-09 | `4c9604f` | `SUITE_TIMEOUT=15 PLANTED_SECONDS=full bash tests/gates.sh --breaks-from docs/briefs/T-6.md` | 36 tests executed, 0 failed, 0 skipped, floor 36. Five named regressions caught. 19 of 25 gates passed, six unconfigured. | T-6 |
 | 2026-12-09 | `2df4b6a` | `SUITE_TIMEOUT=15 PLANTED_SECONDS=full bash tests/gates.sh --breaks-from docs/briefs/T-7.md` | 40 tests executed, 0 failed, 0 skipped, floor 40. Four named regressions caught. 19 of 25 gates passed, six unconfigured. | T-7 |
 | 2026-12-09 | `fa01f73` | `SUITE_TIMEOUT=15 bash tests/gates.sh --breaks-from docs/briefs/T-8.md` | 42 tests executed, 0 failed, 0 skipped, floor 42. Two named regressions caught. 19 of 25 gates passed, six unconfigured. | T-8 |
+| 2026-12-09 | `afe1da0` | `SUITE_TIMEOUT=15 bash tests/gates.sh --breaks-from docs/briefs/T-31.md` | 44 tests executed, 0 failed, 0 skipped, floor 44. Two named regressions caught. 19 of 25 gates passed, six unconfigured. | T-31 |
