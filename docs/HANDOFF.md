@@ -23,19 +23,19 @@ finding**: say so, do not reconcile it silently.
 ## 3. Current state
 
 ```
-REVISION:   T-13 done at e029672, 2026-12-09
-SUITE:      95 passed, 0 failed, 0 skipped (tracked floor 95)
-GATES:      19 of 25 passed, 6 unconfigured, all 8 T-13 breaks caught. See SPEC §5 for the command.
+REVISION:   T-14 done at fa751ce, 2026-12-09
+SUITE:      98 passed, 0 failed, 0 skipped (tracked floor 98)
+GATES:      19 of 25 passed, 6 unconfigured, all 3 T-14 breaks caught. See SPEC §5 for the command.
 CREW:       Codex builds and self-reviews. Record the review in the crew log.
-NEXT:       T-14 (Fridge controls and the return card). Write its brief before coding.
-NOT DONE:   T-14 and later rows.
+NEXT:       T-15 (first bake and the batch reset). Write its brief before coding.
+NOT DONE:   T-15 and later rows.
 ```
 
 ## 4. Next action
 
 ```
-T-14: expose live combat, guard assignments and gear prices in the Fridge.
-Render the return summary and test every reported amount. Verify the new panels in Chrome.
+T-15: define what the bake carries through, quote Mother and the loaf, then apply one batch reset.
+Test eligibility, the Flavor cap, permanent progress and one loaf per successful bake.
 Safety: keep the existing tests and floor protection. Every configured gate must reach a verdict.
 ```
 
