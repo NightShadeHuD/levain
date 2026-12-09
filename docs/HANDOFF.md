@@ -23,19 +23,19 @@ finding**: say so, do not reconcile it silently.
 ## 3. Current state
 
 ```
-REVISION:   T-4 done at ce6aa35, 2026-12-09
-SUITE:      30 passed, 0 failed, 0 skipped (tracked floor 30)
-GATES:      19 of 25 passed, 6 unconfigured, all 6 T-4 breaks caught. See SPEC §5 for the command.
+REVISION:   T-5 done at 31700b1, 2026-12-09
+SUITE:      31 passed, 0 failed, 0 skipped (tracked floor 31)
+GATES:      19 of 25 passed, 6 unconfigured, the T-5 break caught. See SPEC §5 for the command.
 CREW:       Codex builds and self-reviews. Record the review in the crew log.
-NEXT:       T-5 (cells, growth and housing). Brief docs/briefs/T-5.md.
-NOT DONE:   T-5 and the later rows in the plan. No page loop or browser storage yet.
+NEXT:       T-6 (jobs and shared sugar). Brief docs/briefs/T-6.md.
+NOT DONE:   T-6 and the later rows in the plan. No page loop or browser storage yet.
 ```
 
 ## 4. Next action
 
 ```
-T-5: add per-tick growth requests and debits. Bound requested cells by remaining housing after converting the growth rate to a per-tick amount.
-Retain the sugar request for T-6 sharing and test the last fraction of a cell before the housing cap.
+T-6: wire job rates and a common sugar share into the existing tick, using the T-5 growth request.
+Treat the guard target separately from committed workers. Keep the v1 fixture and cover new job fields in the save codec.
 Safety: keep the existing tests and floor protection. Every configured gate must reach a verdict.
 ```
 
