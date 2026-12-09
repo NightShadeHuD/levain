@@ -1,14 +1,15 @@
 import { guardBuildingHpMultiplier } from "./buildings";
 import { canAfford, costOf } from "./cost";
 import {
-  CROCK_HP_FACTOR, FRIDGE_RESEARCH, GEAR_BASE_COST, GEAR_COST_FACTOR, GEAR_MULTIPLIER, GEAR_NAMES,
+  BAKE_ELIGIBLE_SHELF, CROCK_HP_FACTOR, FRIDGE_RESEARCH, GEAR_BASE_COST, GEAR_COST_FACTOR, GEAR_MULTIPLIER, GEAR_NAMES,
   GUARD_BASE_ATTACK, GUARD_BASE_HP, JAR_LOOT_BASE, JAR_LOOT_FACTOR, JARS_PER_SHELF, MAX_FRIDGE_SHELF, MIN_OVERRIDE_GUARDS,
   MOLD_ATTACK_FACTOR, MOLD_BASE_ATTACK, MOLD_BASE_HP, MOLD_HP_FACTOR, MOLD_JAR_HP_STEP,
-  MONARCH_HP_FACTOR, MONARCH_SHELF_INTERVAL, MORALE_LOSSES, MORALE_STRENGTH_FACTOR,
+  MONARCH_HP_FACTOR, MONARCH_SHELF_INTERVAL, MORALE_LOSSES, MORALE_STRENGTH_FACTOR, MOTHER_BASE, MOTHER_FACTOR, MOTHER_FIRST_SHELF,
   SQUAD_REST_TICKS, STEP_SECONDS, VALOUR_PER_JAR, VALUE_CAP, type Gear,
 } from "./data";
 import { idleCells } from "./jobs";
 import { hasResearch, researchMultiplier } from "./research";
+import { recordShelfMilestone } from "./reveal";
 import { assertPlayableState, type FridgeState, type GameState, type Squad } from "./state";
 
 function moldAttack(shelf: number): number {
@@ -30,8 +31,17 @@ export function moldStats(shelf: number, jar: number) {
   };
 }
 
-export function clearedShelf(fridge: FridgeState): number {
+export function clearedShelf(fridge: Pick<FridgeState, "moldHp" | "shelf">): number {
   return fridge.moldHp === 0 ? fridge.shelf : fridge.shelf - 1;
+}
+
+export function mayBake(state: GameState): boolean {
+  return clearedShelf(state.fridge) >= BAKE_ELIGIBLE_SHELF;
+}
+
+export function crockMother(shelf: number): number {
+  if (shelf < MOTHER_FIRST_SHELF) return 0;
+  return Math.min(VALUE_CAP, Math.round(MOTHER_BASE * MOTHER_FACTOR ** (shelf - MOTHER_FIRST_SHELF)));
 }
 
 export function gearCost(state: GameState, gear: Gear): number | null {
@@ -93,6 +103,9 @@ function clearJar(state: GameState, squad: Squad): void {
   fridge.lastLoss = null;
   fridge.overrideUsed = false;
   if (fridge.jar === JARS_PER_SHELF) {
+    const mother = crockMother(fridge.shelf) * researchMultiplier(state, "Oven Spring");
+    fridge.bankedMother = Math.min(VALUE_CAP, fridge.bankedMother + mother);
+    recordShelfMilestone(state, fridge.shelf);
     if (fridge.shelf === MAX_FRIDGE_SHELF) {
       fridge.squad = null;
       return;

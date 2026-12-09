@@ -228,3 +228,16 @@ Self-review added checks for wounded squad HP after reload and flour loot at the
 19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
   6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
 ```
+
+### 2026-12-09 T-12: reward Crocks and reveal shelf milestones
+
+Crocks from shelf 5 bank Mother. The Bake tab opens with a goal at cleared shelf 5 and reports eligibility at cleared shelf 10. Clearing later shelves opens Trials in order. The best cleared shelf can survive a batch reset while Bake uses the current batch.
+
+Version 8 recovers base Mother and shelf milestones from version 7. Version 7 could not tell when Oven Spring was bought, so the migration uses the base award for those past Crocks. Monarch strain drops are tracked in T-19.
+
+`SUITE_TIMEOUT=15 PLANTED_SECONDS=full bash tests/gates.sh --breaks-from docs/briefs/T-12.md` reported `76 tests, 76 executed, 0 failed, 0 skipped` and caught all four T-12 mutations.
+
+```text
+19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
+  6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
+```

@@ -2,13 +2,14 @@ import { discard, feed, setHydration } from "../core/actions";
 import { buy, buyMax } from "../core/buildings";
 import { canAfford, costOf } from "../core/cost";
 import {
-  BUILDINGS, BUILDING_NAMES, DISCARD_PERCENTS, HYDRATION_SCALE, JOB_REQUIREMENTS, MAX_HYDRATION, MIN_HYDRATION,
+  BAKE_ELIGIBLE_SHELF, BUILDINGS, BUILDING_NAMES, DISCARD_PERCENTS, HYDRATION_SCALE, JOB_REQUIREMENTS, MAX_HYDRATION, MIN_HYDRATION,
   PERCENT_SCALE, RESEARCH, RESEARCH_NAMES, SAVE_MAX_BYTES, WORKER_JOBS, WORK_REVEAL_FLOUR, type Job, type Tab,
 } from "../core/data";
 import { formatAmount, formatCost, type NumberStyle } from "../core/format";
+import { mayBake } from "../core/fridge";
 import { assign, idleCells } from "../core/jobs";
 import { buyResearch, buyTreatise, hasResearch, treatiseCost, treatisesUnlocked } from "../core/research";
-import { isShown, visibleTabs } from "../core/reveal";
+import { isShown, unlockedTrials, visibleTabs } from "../core/reveal";
 import { exportText, importText, serialise } from "../core/save";
 import type { GameState, ResourceName } from "../core/state";
 import { step } from "../core/step";
@@ -381,13 +382,37 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
 
   function fridgePanel() {
     const waiting = element("p");
+    const banked = element("p");
     watch(() => { waiting.textContent = text.waitingGuards(amount(idleCells(state)), amount(state.guardTarget)); });
-    panel.append(waiting);
+    watch(() => {
+      banked.hidden = state.fridge.bankedMother === 0;
+      banked.textContent = text.bankedMother(amount(state.fridge.bankedMother));
+    });
+    panel.append(waiting, banked);
+  }
+
+  function bakePanel() {
+    const goal = element("p");
+    const banked = element("p");
+    watch(() => {
+      const eligible = mayBake(state);
+      goal.textContent = eligible ? text.bakeReady : text.bakeGoal(BAKE_ELIGIBLE_SHELF);
+      banked.hidden = !eligible;
+      banked.textContent = eligible ? text.bankedMother(amount(state.fridge.bankedMother)) : "";
+    });
+    panel.append(goal, banked);
+  }
+
+  function trialsPanel() {
+    const available = element("p");
+    watch(() => { available.textContent = text.availableTrials(unlockedTrials(state).join(", ")); });
+    panel.append(available);
   }
 
   const panels: Partial<Record<Tab, () => void>> = {
     Jar: jarPanel, Work: workPanel, Build: buildPanel, Murmurs: murmursPanel,
-    Fridge: fridgePanel, Chronicle: () => panel.append(element("p", text.chronicle)), Settings: settingsPanel,
+    Fridge: fridgePanel, Bake: bakePanel, Trials: trialsPanel,
+    Chronicle: () => panel.append(element("p", text.chronicle)), Settings: settingsPanel,
   };
 
   function renderTabs(open: Tab[]) {

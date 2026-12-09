@@ -1,4 +1,4 @@
-import { MURMURS_REVEAL_TOTAL, RESEARCH_TABS, TABS, VALUE_CAP, WORK_REVEAL_FLOUR, type Tab } from "./data";
+import { BAKE_GOAL_SHELF, MURMURS_REVEAL_TOTAL, RESEARCH_TABS, TABS, TRIAL_OPEN_SHELF, VALUE_CAP, WORK_REVEAL_FLOUR, type Tab, type Trial } from "./data";
 import type { GameState } from "./state";
 
 export function isShown(state: GameState, tab: Tab): boolean {
@@ -27,6 +27,16 @@ export function recordFlour(state: GameState, flour: number): void {
 export function recordMurmurs(state: GameState, murmurs: number): void {
   state.murmursEver = Math.min(VALUE_CAP, state.murmursEver + murmurs);
   if (state.murmursEver >= MURMURS_REVEAL_TOTAL) revealTab(state, "Murmurs");
+}
+
+export function unlockedTrials(state: GameState): Trial[] {
+  return (Object.keys(TRIAL_OPEN_SHELF) as Trial[]).filter(trial => state.bestShelf >= TRIAL_OPEN_SHELF[trial]);
+}
+
+export function recordShelfMilestone(state: GameState, cleared: number): void {
+  state.bestShelf = Math.max(state.bestShelf, cleared);
+  if (cleared >= BAKE_GOAL_SHELF) revealTab(state, "Bake");
+  if (state.bestShelf >= TRIAL_OPEN_SHELF.Rye) revealTab(state, "Trials");
 }
 
 export function updateReveal(state: GameState): void {

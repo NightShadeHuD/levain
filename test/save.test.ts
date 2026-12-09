@@ -152,6 +152,21 @@ test("save: invalid combat state is refused", () => {
   expect(deserialise(JSON.stringify(noResearch))).toMatchObject({ ok: false, problem: "Fridge progress requires Acid Wall research" });
 });
 
+test("save: version 7 recovers cleared shelf milestones and base Mother", () => {
+  const v7 = readFileSync(new URL("./fixtures/save-v7.json", import.meta.url), "utf8");
+  const loaded = deserialise(v7);
+  if (!loaded.ok) throw new Error(loaded.problem);
+  expect(loaded.state.bestShelf).toBe(7);
+  expect(loaded.state.fridge.bankedMother).toBe(13);
+  expect(loaded.state.fridge.squad).toEqual({ attack: 226.27, maxHp: 2057, hp: 1650, guards: 170 });
+  expect(loaded.state.revealed).toContain("Bake");
+  expect(loaded.state.revealed).not.toContain("Trials");
+  expect(deserialise(serialise(loaded.state))).toEqual(loaded);
+  const corrupt = JSON.parse(v7);
+  corrupt.fridge.shelf = Number.MAX_SAFE_INTEGER;
+  expect(deserialise(JSON.stringify(corrupt))).toEqual({ ok: false, problem: "Invalid fridge shelf" });
+});
+
 test("save: a newer version is refused", () => {
   const active = newGame(8);
   const newer = { ...active, version: SAVE_VERSION + 1, futureField: true };

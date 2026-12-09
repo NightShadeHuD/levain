@@ -14,6 +14,7 @@ export interface FridgeState {
   shelf: number;
   jar: number;
   moldHp: number;
+  bankedMother: number;
   squad: Squad | null;
   restTicks: number;
   losses: number;
@@ -37,6 +38,7 @@ export interface GameState {
   jobs: Record<WorkerJob, number>;
   guardTarget: number;
   fridge: FridgeState;
+  bestShelf: number;
   buildings: Record<BuildingName, number>;
   hydration: number;
   treatises: number;
@@ -65,7 +67,7 @@ export function committedGuards(state: GameState): number {
 
 export function newFridge(): FridgeState {
   return {
-    shelf: 1, jar: 1, moldHp: MOLD_BASE_HP, squad: null, restTicks: 0,
+    shelf: 1, jar: 1, moldHp: MOLD_BASE_HP, bankedMother: 0, squad: null, restTicks: 0,
     losses: 0, lastLoss: null, overrideUsed: false,
     gear: { "Acid Spears": 0, "Crust Shields": 0 },
   };
@@ -88,6 +90,7 @@ export function newGame(seed: number): GameState {
     jobs: emptyJobs(),
     guardTarget: 0,
     fridge: newFridge(),
+    bestShelf: 0,
     buildings: emptyBuildings(),
     hydration: DEFAULT_HYDRATION,
     treatises: 0,
@@ -120,6 +123,7 @@ function assertFridge(state: GameState): void {
     throw new RangeError("Invalid fridge jar");
   }
   assertAmount(fridge.moldHp, "fridge.moldHp");
+  assertAmount(fridge.bankedMother, "fridge.bankedMother");
   if (fridge.moldHp === 0 && (fridge.shelf !== MAX_FRIDGE_SHELF || fridge.jar !== JARS_PER_SHELF
       || fridge.restTicks !== 0 || fridge.losses !== 0)) throw new RangeError("Only the final cleared mold has zero HP");
   for (const gear of GEAR_NAMES) {
@@ -158,6 +162,9 @@ export function assertPlayableState(state: GameState): void {
   if (!Number.isSafeInteger(workerCount(state))) throw new RangeError("Invalid total worker count");
   if (!Number.isSafeInteger(state.guardTarget) || state.guardTarget < 0) throw new RangeError("Invalid guard target");
   assertFridge(state);
+  if (!Number.isSafeInteger(state.bestShelf) || state.bestShelf < 0 || state.bestShelf > MAX_FRIDGE_SHELF) {
+    throw new RangeError("Invalid best shelf");
+  }
   for (const name of BUILDING_NAMES) {
     if (!Number.isSafeInteger(state.buildings[name]) || state.buildings[name] < 0) throw new RangeError(`Invalid ${name} count`);
   }

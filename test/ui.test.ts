@@ -242,3 +242,27 @@ test("save: a read-only tab never steps the game", () => {
   expect(state.resources.flour).toBe(5);
   expect(state.ticks).toBe(1);
 });
+
+test("fridge: the Bake tab shows its goal until the batch can bake", () => {
+  const app = root();
+  const state = newGame(1);
+  state.research.push("Diastase", "Fermentation", "Symbiosis", "Acid Wall");
+  state.guardTarget = 10;
+  Object.assign(state.fridge, { shelf: 5, jar: 10, moldHp: 0.1 });
+  const game = mountGame(app, { state, now: () => 1000 });
+  expect(app.querySelector("#tab-Bake")).toBeNull();
+  game.advance(0.1);
+  control(app, "Fridge").click();
+  expect(app.textContent).toContain("4 Mother banked for the next bake.");
+  control(app, "Bake").click();
+  const panel = app.querySelector('[role="tabpanel"]')!;
+  expect(panel.textContent).toBe("BakeClear shelf 10 to bake this batch.");
+  Object.assign(state.fridge, { shelf: 10, jar: 10, moldHp: 0.1 });
+  game.advance(0.1);
+  expect(panel.textContent).toContain("This batch is ready to bake.");
+  expect(panel.textContent).toContain("10 Mother banked for the next bake.");
+  Object.assign(state.fridge, { shelf: 25, jar: 10, moldHp: 0.1 });
+  game.advance(0.1);
+  control(app, "Trials").click();
+  expect(panel.textContent).toContain("Available trials: Rye, Salt, Hot Kitchen, Whole Grain.");
+});

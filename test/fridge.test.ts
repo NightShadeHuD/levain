@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
 import { discard } from "../src/core/actions";
-import { buyGear, clearedShelf, gearCost, moldStats, moraleAllows, overrideMorale, proposedSquad } from "../src/core/fridge";
+import { buyGear, clearedShelf, gearCost, mayBake, moldStats, moraleAllows, overrideMorale, proposedSquad } from "../src/core/fridge";
 import { assign, idleCells } from "../src/core/jobs";
+import { isShown, unlockedTrials } from "../src/core/reveal";
 import { newFridge, newGame } from "../src/core/state";
 import { step } from "../src/core/step";
 
@@ -167,4 +168,63 @@ test("numbers: values hold at 1e300 and shelf 2000 is the last", () => {
   step(state, 30);
   expect(state.tallies.valour).toBe(5);
   expect(state.fridge.squad).toBeNull();
+});
+
+test("fridge: Crocks bank Mother by the formula", () => {
+  const state = ready();
+  expect(assign(state, "guard", 10)).toBe(true);
+  function defeat(shelf: number, jar: number) {
+    Object.assign(state.fridge, { shelf, jar, moldHp: 0.1 });
+    step(state, 0.1);
+  }
+  defeat(4, 10);
+  expect(state.fridge.bankedMother).toBe(0);
+  defeat(5, 9);
+  expect(state.fridge.bankedMother).toBe(0);
+  defeat(5, 10);
+  expect(state.fridge.bankedMother).toBe(4);
+  defeat(6, 10);
+  expect(state.fridge.bankedMother).toBe(8);
+  state.research.push("Oven Spring");
+  defeat(7, 10);
+  expect(state.fridge.bankedMother).toBe(14.25);
+  step(state, 0.1);
+  expect(state.fridge.bankedMother).toBe(14.25);
+});
+
+test("fridge: shelf milestones unlock in order", () => {
+  const state = ready();
+  expect(assign(state, "guard", 10)).toBe(true);
+  function faceCrock(shelf: number) {
+    Object.assign(state.fridge, { shelf, jar: 10, moldHp: 0.1 });
+  }
+  faceCrock(5);
+  expect(isShown(state, "Bake")).toBe(false);
+  step(state, 0.1);
+  expect(isShown(state, "Bake")).toBe(true);
+  expect(mayBake(state)).toBe(false);
+  faceCrock(10);
+  expect(mayBake(state)).toBe(false);
+  step(state, 0.1);
+  expect(mayBake(state)).toBe(true);
+  expect(isShown(state, "Trials")).toBe(false);
+  expect(unlockedTrials(state)).toEqual([]);
+  const milestones = [
+    [15, ["Rye"]], [20, ["Rye", "Salt"]], [25, ["Rye", "Salt", "Hot Kitchen", "Whole Grain"]],
+    [30, ["Rye", "Salt", "Hot Kitchen", "Whole Grain", "Neglect"]],
+    [40, ["Rye", "Salt", "Hot Kitchen", "Whole Grain", "Neglect", "Contamination"]],
+  ] as const;
+  let previous: readonly string[] = [];
+  for (const [shelf, trials] of milestones) {
+    faceCrock(shelf);
+    expect(unlockedTrials(state)).toEqual(previous);
+    step(state, 0.1);
+    expect(state.bestShelf).toBe(shelf);
+    expect(unlockedTrials(state)).toEqual(trials);
+    previous = trials;
+  }
+  expect(isShown(state, "Trials")).toBe(true);
+  state.fridge = newFridge();
+  expect(mayBake(state)).toBe(false);
+  expect(unlockedTrials(state)).toEqual(previous);
 });
