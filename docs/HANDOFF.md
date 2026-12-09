@@ -23,19 +23,19 @@ finding**: say so, do not reconcile it silently.
 ## 3. Current state
 
 ```
-REVISION:   T-37 done at bc80aa5, 2026-12-09
-SUITE:      57 passed, 0 failed, 0 skipped (tracked floor 57)
-GATES:      19 of 25 passed, 6 unconfigured, all 4 T-37 breaks caught. See SPEC §5 for the command.
+REVISION:   T-35 done at 866c7e1, 2026-12-09
+SUITE:      63 passed, 0 failed, 0 skipped (tracked floor 63)
+GATES:      19 of 25 passed, 6 unconfigured, all 6 T-35 breaks caught. See SPEC §5 for the command.
 CREW:       Codex builds and self-reviews. Record the review in the crew log.
-NEXT:       T-35 (save safety). Write its brief before coding.
-NOT DONE:   T-35 and the later rows. Active browser play, the animated jar and manual save transfer work.
+NEXT:       T-11 (Fridge combat). Write its brief before coding.
+NOT DONE:   T-11 and later rows. Away progress is T-13.
 ```
 
 ## 4. Next action
 
 ```
-T-35: require an exclusive browser writer before stepping or autosaving a persisted game.
-Test two tabs, blocked storage, failed imports and counter protection. Leave away progress to T-13.
+T-11: build Fridge combat with deterministic squads, losses and rewards.
+Test guard counts, damage, retreat, bounded rewards and the terminal shelf. Crock drops belong to T-12.
 Safety: keep the existing tests and floor protection. Every configured gate must reach a verdict.
 ```
 
