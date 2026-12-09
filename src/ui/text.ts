@@ -1,0 +1,102 @@
+import type { BuildingName, Job, ResearchName, Tab } from "../core/data";
+
+export const text = {
+  title: "Levain",
+  starter: "The starter",
+  navigation: "Game panels",
+  feed: "Feed the jar",
+  fed: (amount: string) => `Added ${amount} flour.`,
+  full: "The jar is full of flour.",
+  feedWait: "Give the flour a moment to settle.",
+  firstFeed: "The cells call you the Hand.",
+  workGoal: (amount: string, target: string) => `${amount} of ${target} flour to open Work`,
+  noCanvas: "The jar picture is unavailable. You can still play using the panels.",
+  cells: "Cells",
+  capacity: "Housing",
+  idle: "Idle cells",
+  cellsSource: "Idle growth, housing and losses",
+  capacitySource: "Starting housing and buildings",
+  idleSource: "Cells without a production assignment",
+  assign: (job: string) => `Assign ${job}`,
+  assigned: (job: string) => `${job} assignment updated.`,
+  assignmentRefused: "Enter a whole number within the available cells.",
+  needs: (research: string) => `Requires ${research}.`,
+  hydration: "Hydration",
+  hydrationHint: "More water increases growth and Rise. Less water increases Tang.",
+  discard: (percent: number) => `Discard ${percent}%`,
+  discarded: (count: number) => `Made ${count} crackers.`,
+  noDiscard: "There are too few idle cells to discard that amount.",
+  buy: (building: string) => `Buy ${building}`,
+  buyMax: (building: string) => `Buy max ${building}`,
+  bought: (count: number, name: string) => `${name} purchased ×${count}.`,
+  owned: (count: string) => `${count} owned`,
+  outOfReach: "Above the maximum payable cost",
+  insufficient: "More resources are needed.",
+  researched: (research: string) => `Researched ${research}.`,
+  complete: "Researched",
+  research: "Research",
+  treatise: "Buy Treatise",
+  treatiseBought: "Treatise added. Job output increased.",
+  treatiseBenefit: "Each Treatise multiplies job output by 1.05.",
+  waitingGuards: (current: string, target: string) => `${current} idle cells available for a guard target of ${target}.`,
+  chronicle: "The first Ponderer taught that the sky is glass, and beyond the glass is the Hand.",
+  settings: "Settings",
+  appearance: "Appearance",
+  numbers: "Number style",
+  suffix: "Short numbers",
+  scientific: "Scientific notation",
+  appearanceNotSaved: "Appearance changed for this visit. The browser could not remember it.",
+  save: "Save text",
+  saveHint: "Export to keep your progress. Paste a saved export below to resume it.",
+  export: "Export save",
+  import: "Import save",
+  exported: "Save text is ready to copy.",
+  imported: "Save opened.",
+  importFailed: (reason: string) => `Save could not be opened. ${reason}`,
+  actionFailed: (reason: string) => `Action unavailable. ${reason}`,
+  panelUnavailable: "This panel has no actions yet.",
+};
+
+export const tabLabels: Record<Tab, string> = {
+  Jar: "Jar", Work: "Work", Build: "Build", Murmurs: "Murmurs", Fridge: "Fridge", Bake: "Bake",
+  Heritage: "Heritage", Trials: "Trials", Strains: "Strains", Bakery: "Bakery", Chronicle: "Chronicle",
+  "Crumb Shots": "Crumb Shots", Settings: "Settings",
+};
+
+export const jobLabels: Record<Job, string> = {
+  miller: "Miller", ponderer: "Ponderer", enzymer: "Enzymer", fermenter: "Fermenter", sourer: "Sourer", guard: "Guard target",
+};
+
+export const jobDescriptions: Record<Job, string> = {
+  miller: "Makes flour.", ponderer: "Produces murmurs for research.", enzymer: "Turns flour into sugar.",
+  fermenter: "Makes Rise from sugar.", sourer: "Makes Tang from sugar.", guard: "Sets the Fridge squad size.",
+};
+
+export const resourceLabels = {
+  flour: "Flour", sugar: "Sugar", rise: "Rise", tang: "Tang", murmurs: "Murmurs", crackers: "Crackers",
+};
+
+export const resourceSources = {
+  flour: "Feed and Millers", sugar: "Enzymers", rise: "Fermenters", tang: "Sourers",
+  murmurs: "Ponderers", crackers: "Discarded idle cells",
+};
+
+export const buildingBenefits: Record<BuildingName, string> = {
+  Bubble: "Housing for 5 more cells.", Pantry: "Raises the flour and sugar capacity.",
+  "Bran Mill": "Millers make 25% more flour per mill.", Archive: "Ponderers make 20% more murmurs per archive.",
+  "Warm Spot": "Multiplies job throughput by 1.1.", "Gluten Hall": "Housing for 25 more cells.",
+  "Acid Bastion": "Adds 10% to squad health.", "Crumb Cathedral": "Housing for 120 more cells.",
+};
+
+export const researchBenefits: Record<ResearchName, string> = {
+  Diastase: "Unlocks Enzymers.", Fermentation: "Unlocks Fermenters, Bubbles, Pantries, and Discard.",
+  Hydration: "Lets you change the starter’s hydration.", "Grinding Stones": "Unlocks Bran Mills.", Autolyse: "Doubles flour from Feed.",
+  "Writing in Foam": "Opens the Chronicle and unlocks Archives.", Symbiosis: "Unlocks Sourers.",
+  "Stretch and Fold": "Multiplies job throughput by 1.5.", "Acid Wall": "Opens the Fridge and unlocks guards.",
+  "Levain Build": "Unlocks Warm Spots.", "Gluten Weaving": "Unlocks Gluten Halls.", Scoring: "Multiplies squad attack by 1.5.",
+  Cartography: "Unlocks forays.", Banneton: "Doubles Pantry capacity.", Lamination: "Multiplies squad health by 1.5.",
+  "Open Crumb": "Unlocks Crumb Cathedrals.", "Cold Proof": "Multiplies away Flavor by 1.5.",
+  "Oven Spring": "Multiplies Mother from Crocks by 1.25.",
+};
+
+export const appearanceLabels = { system: "System", light: "Light", dark: "Dark" };

@@ -1,0 +1,400 @@
+import { discard, feed, setHydration } from "../core/actions";
+import { buy, buyMax } from "../core/buildings";
+import { canAfford, costOf } from "../core/cost";
+import {
+  BUILDINGS, BUILDING_NAMES, DISCARD_PERCENTS, HYDRATION_SCALE, JOB_REQUIREMENTS, MAX_HYDRATION, MIN_HYDRATION,
+  PERCENT_SCALE, RESEARCH, RESEARCH_NAMES, WORKER_JOBS, WORK_REVEAL_FLOUR, type Job, type Tab,
+} from "../core/data";
+import { formatAmount, formatCost, type NumberStyle } from "../core/format";
+import { assign, idleCells } from "../core/jobs";
+import { buyResearch, buyTreatise, hasResearch, treatiseCost, treatisesUnlocked } from "../core/research";
+import { isShown, visibleTabs } from "../core/reveal";
+import { exportText, importText } from "../core/save";
+import type { GameState, ResourceName } from "../core/state";
+import { step } from "../core/step";
+import { JAR_HEIGHT, JAR_WIDTH, makeJarPainter } from "./scene";
+import { appearanceLabels, buildingBenefits, jobDescriptions, jobLabels, researchBenefits,
+  resourceLabels, resourceSources, tabLabels, text } from "./text";
+
+export type Appearance = keyof typeof appearanceLabels;
+
+interface GameOptions {
+  state: GameState;
+  now: () => number;
+  appearance?: Appearance;
+  saveAppearance?: (appearance: Appearance) => void;
+}
+
+function element<K extends keyof HTMLElementTagNameMap>(tag: K, label?: string, className?: string): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (label !== undefined) node.textContent = label;
+  if (className) node.className = className;
+  return node;
+}
+
+function selectField<T extends string>(label: string, values: Record<T, string>, current: T, changed: (value: T) => void) {
+  const field = element("label", label, "setting");
+  const select = element("select");
+  for (const value of Object.keys(values) as T[]) {
+    const option = element("option", values[value]);
+    option.value = value;
+    select.append(option);
+  }
+  select.value = current;
+  select.addEventListener("change", () => changed(select.value as T));
+  field.append(select);
+  return field;
+}
+
+export function mountGame(root: HTMLElement, options: GameOptions) {
+  let state = options.state;
+  let selected: Tab = "Jar";
+  let appearance = options.appearance ?? "system";
+  let style: NumberStyle = "suffix";
+  let lastFeed = Math.max(0, state.feedTimes.at(-1) ?? 0);
+  let panelKey = "";
+  let tabsKey = "";
+  let sceneKey = "";
+  let updatePanel: (() => void)[] = [];
+
+  root.classList.add("game");
+  root.dataset.theme = appearance;
+  const heading = element("h1", text.title);
+  const layout = element("div", undefined, "game-layout");
+  const scene = element("div", undefined, "scene");
+  const canvas = element("canvas");
+  canvas.width = JAR_WIDTH;
+  canvas.height = JAR_HEIGHT;
+  canvas.setAttribute("aria-hidden", "true");
+  scene.append(canvas);
+  const paintJar = makeJarPainter(canvas);
+  if (!paintJar) {
+    canvas.hidden = true;
+    scene.append(element("p", text.noCanvas, "scene-fallback"));
+  }
+  const controls = element("div", undefined, "game-controls");
+  const tabs = element("div", undefined, "tabs");
+  tabs.setAttribute("role", "tablist");
+  tabs.setAttribute("aria-label", text.navigation);
+  const panel = element("section", undefined, "panel");
+  panel.id = "game-panel";
+  panel.setAttribute("role", "tabpanel");
+  const status = element("p", undefined, "status");
+  status.setAttribute("role", "status");
+  controls.append(tabs, panel, status);
+  layout.append(scene, controls);
+  root.replaceChildren(heading, layout);
+
+  const amount = (value: number) => formatAmount(value, style);
+  const priceText = (price: number | null, resource: ResourceName) => price === null
+    ? text.outOfReach
+    : `${formatCost(price, style)} ${resourceLabels[resource]}`;
+
+  function watch(update: () => void) {
+    updatePanel.push(update);
+  }
+
+  function act(action: () => string) {
+    try {
+      status.textContent = action();
+    } catch (error) {
+      status.textContent = text.actionFailed(error instanceof Error ? error.message : String(error));
+    }
+    render();
+  }
+
+  function button(label: string, action: () => string, primary = false) {
+    const control = element("button", label, primary ? "primary" : undefined);
+    control.type = "button";
+    control.addEventListener("click", () => act(action));
+    return control;
+  }
+
+  function metric(list: HTMLElement, label: string, value: () => number, source: string) {
+    const term = element("dt", label);
+    const detail = element("dd");
+    const reading = element("output", undefined, "reading");
+    reading.tabIndex = 0;
+    const exact = element("span", undefined, "exact");
+    exact.id = `exact-${list.children.length}`;
+    reading.setAttribute("aria-describedby", exact.id);
+    watch(() => {
+      const next = value();
+      reading.textContent = amount(next);
+      exact.textContent = `${String(next)}. ${source}.`;
+    });
+    detail.append(reading, exact);
+    list.append(term, detail);
+  }
+
+  function resourceMetric(list: HTMLElement, resource: ResourceName) {
+    metric(list, resourceLabels[resource], () => state.resources[resource], resourceSources[resource]);
+  }
+
+  function jarPanel() {
+    const stats = element("dl", undefined, "metrics");
+    resourceMetric(stats, "flour");
+    metric(stats, text.cells, () => state.cells, text.cellsSource);
+    if (hasResearch(state, "Diastase")) resourceMetric(stats, "sugar");
+    if (hasResearch(state, "Fermentation")) {
+      resourceMetric(stats, "rise");
+      metric(stats, text.capacity, () => state.housing, text.capacitySource);
+    }
+    if (hasResearch(state, "Symbiosis")) resourceMetric(stats, "tang");
+
+    const feedButton = button(text.feed, () => {
+      const before = state.resources.flour;
+      lastFeed = Math.max(lastFeed, options.now());
+      if (!feed(state, lastFeed)) return before >= state.flourCap ? text.full : text.feedWait;
+      return text.fed(amount(state.resources.flour - before));
+    }, true);
+    const goal = element("p", undefined, "detail");
+    const firstFeed = element("p", text.firstFeed, "starter-line");
+    watch(() => {
+      goal.hidden = isShown(state, "Work");
+      goal.textContent = text.workGoal(amount(Math.min(state.peakFlour, WORK_REVEAL_FLOUR)), amount(WORK_REVEAL_FLOUR));
+      firstFeed.hidden = state.tallies.devotion === 0;
+    });
+    panel.append(stats, feedButton, goal, firstFeed);
+  }
+
+  function workPanel() {
+    const stats = element("dl", undefined, "metrics");
+    metric(stats, text.idle, () => idleCells(state), text.idleSource);
+    if (hasResearch(state, "Fermentation")) resourceMetric(stats, "crackers");
+    panel.append(stats);
+    const jobs: readonly Job[] = [...WORKER_JOBS, "guard"];
+    for (const job of jobs) {
+      const permission = JOB_REQUIREMENTS[job];
+      if (permission && !hasResearch(state, permission)) continue;
+      const row = element("div", undefined, "item");
+      const label = element("label", jobLabels[job], "job-label");
+      const input = element("input");
+      input.type = "number";
+      input.min = "0";
+      input.step = "1";
+      label.htmlFor = input.id = `job-${job}`;
+      const description = element("p", jobDescriptions[job], "detail");
+      const controls = element("div", undefined, "item-controls");
+      input.setAttribute("aria-label", jobLabels[job]);
+      const apply = () => input.value !== "" && assign(state, job, input.valueAsNumber)
+        ? text.assigned(jobLabels[job]) : text.assignmentRefused;
+      input.addEventListener("keydown", event => {
+        if (event.key === "Enter") act(apply);
+      });
+      controls.append(input, button(text.assign(jobLabels[job]), apply));
+      watch(() => {
+        if (document.activeElement !== input) input.value = String(job === "guard" ? state.guardTarget : state.jobs[job]);
+      });
+      row.append(label, description, controls);
+      panel.append(row);
+    }
+
+    if (hasResearch(state, "Hydration")) {
+      const field = element("label", text.hydration, "setting");
+      const slider = element("input");
+      slider.type = "range";
+      slider.min = String(MIN_HYDRATION * PERCENT_SCALE);
+      slider.max = String(MAX_HYDRATION * PERCENT_SCALE);
+      slider.step = String(PERCENT_SCALE / HYDRATION_SCALE);
+      const value = element("output");
+      slider.addEventListener("input", () => {
+        setHydration(state, slider.valueAsNumber / PERCENT_SCALE);
+        render();
+      });
+      watch(() => {
+        slider.value = String(Math.round(state.hydration * PERCENT_SCALE));
+        value.textContent = `${slider.value}%`;
+      });
+      field.append(slider, value);
+      panel.append(field, element("p", text.hydrationHint, "detail"));
+    }
+    if (hasResearch(state, "Fermentation")) {
+      const tools = element("div", undefined, "item-controls");
+      for (const percent of DISCARD_PERCENTS) tools.append(button(text.discard(percent), () => {
+        const count = discard(state, percent);
+        return count ? text.discarded(count) : text.noDiscard;
+      }));
+      panel.append(tools);
+    }
+  }
+
+  function buildPanel() {
+    const stats = element("dl", undefined, "metrics");
+    resourceMetric(stats, "rise");
+    if (hasResearch(state, "Symbiosis")) resourceMetric(stats, "tang");
+    panel.append(stats);
+    for (const name of BUILDING_NAMES) {
+      const building = BUILDINGS[name];
+      if (!hasResearch(state, building.research)) continue;
+      const row = element("div", undefined, "item");
+      const quote = element("p", undefined, "detail");
+      const actions = element("div", undefined, "item-controls");
+      const single = button(text.buy(name), () => buy(state, name) ? text.bought(1, name) : text.insufficient);
+      const max = button(text.buyMax(name), () => {
+        const count = buyMax(state, name);
+        return count ? text.bought(count, name) : text.insufficient;
+      });
+      watch(() => {
+        const owned = state.buildings[name];
+        const prices = building.costs.map(({ resource, base }) => ({ resource, price: costOf(base, building.factor, owned) }));
+        quote.textContent = `${text.owned(String(owned))}. ${prices.map(({ resource, price }) => priceText(price, resource)).join(" + ")}`;
+        quote.title = prices.map(({ resource, price }) => `${price ?? text.outOfReach} ${resourceLabels[resource]}`).join(" + ");
+        single.disabled = max.disabled = !prices.every(({ resource, price }) => canAfford(state.resources[resource], price));
+      });
+      actions.append(single, max);
+      row.append(element("h3", name), element("p", buildingBenefits[name]), quote, actions);
+      panel.append(row);
+    }
+  }
+
+  function murmursPanel() {
+    const stats = element("dl", undefined, "metrics");
+    resourceMetric(stats, "murmurs");
+    panel.append(stats);
+    for (const name of RESEARCH_NAMES) {
+      const { requires, cost } = RESEARCH[name];
+      if (requires && !hasResearch(state, requires)) continue;
+      const row = element("div", undefined, "item");
+      const own = hasResearch(state, name);
+      const price = element("p", own ? text.complete : priceText(cost.amount, cost.resource), "detail");
+      const control = button(name, () => buyResearch(state, name) ? text.researched(name) : text.insufficient);
+      watch(() => {
+        price.textContent = own ? text.complete : priceText(cost.amount, cost.resource);
+        price.title = `${cost.amount} ${resourceLabels[cost.resource]}`;
+        control.disabled = own || !canAfford(state.resources[cost.resource], cost.amount);
+      });
+      row.append(control, element("p", researchBenefits[name]), price);
+      panel.append(row);
+    }
+    if (treatisesUnlocked(state)) {
+      const control = button(text.treatise, () => buyTreatise(state) ? text.treatiseBought : text.insufficient);
+      const price = element("p", undefined, "detail");
+      watch(() => {
+        const cost = treatiseCost(state);
+        control.disabled = !canAfford(state.resources.murmurs, cost);
+        price.textContent = `${text.owned(String(state.treatises))}. ${priceText(cost, "murmurs")}`;
+        price.title = `${cost ?? text.outOfReach} ${resourceLabels.murmurs}`;
+      });
+      panel.append(control, element("p", text.treatiseBenefit), price);
+    }
+  }
+
+  function settingsPanel() {
+    panel.append(selectField(text.appearance, appearanceLabels, appearance, choice => {
+      appearance = choice;
+      root.dataset.theme = choice;
+      redrawScene();
+      try {
+        options.saveAppearance?.(choice);
+      } catch {
+        status.textContent = text.appearanceNotSaved;
+      }
+    }));
+    panel.append(selectField(text.numbers, { suffix: text.suffix, scientific: text.scientific }, style, choice => {
+      style = choice;
+      render();
+    }));
+    const saveField = element("label", text.save, "setting");
+    const saveText = element("textarea");
+    saveText.rows = 5;
+    saveField.append(saveText);
+    const saveActions = element("div", undefined, "item-controls");
+    saveActions.append(button(text.export, () => {
+      saveText.value = exportText(state);
+      saveText.focus();
+      saveText.select();
+      return text.exported;
+    }), button(text.import, () => {
+      const incoming = importText(saveText.value);
+      if (!incoming.ok) return text.importFailed(incoming.problem);
+      state = incoming.state;
+      lastFeed = Math.max(lastFeed, state.feedTimes.at(-1) ?? 0);
+      return text.imported;
+    }));
+    panel.append(element("p", text.saveHint), saveField, saveActions);
+  }
+
+  function fridgePanel() {
+    const waiting = element("p");
+    watch(() => { waiting.textContent = text.waitingGuards(amount(idleCells(state)), amount(state.guardTarget)); });
+    panel.append(waiting);
+  }
+
+  const panels: Partial<Record<Tab, () => void>> = {
+    Jar: jarPanel, Work: workPanel, Build: buildPanel, Murmurs: murmursPanel,
+    Fridge: fridgePanel, Chronicle: () => panel.append(element("p", text.chronicle)), Settings: settingsPanel,
+  };
+
+  function renderTabs(open: Tab[]) {
+    const key = open.join("/");
+    if (tabsKey !== key) {
+      const restore = Array.from(tabs.children).findIndex(child => child === document.activeElement);
+      const previousTab = tabs.children.item(restore)?.id;
+      tabs.replaceChildren(...open.map((tab, index) => {
+        const control = element("button", tabLabels[tab]);
+        control.id = `tab-${tab}`;
+        control.type = "button";
+        control.setAttribute("role", "tab");
+        control.setAttribute("aria-controls", panel.id);
+        control.addEventListener("click", () => { selected = tab; render(); });
+        control.addEventListener("keydown", event => {
+          const navigation: Record<string, number> = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: open.length - 1 };
+          const destination = navigation[event.key];
+          if (destination === undefined) return;
+          event.preventDefault();
+          const next = (destination + open.length) % open.length;
+          selected = open[next]!;
+          render();
+          (tabs.children.item(next) as HTMLElement).focus();
+        });
+        return control;
+      }));
+      tabsKey = key;
+      const restored = Array.from(tabs.children).find(child => child.id === previousTab) as HTMLElement | undefined;
+      restored?.focus();
+    }
+    for (const child of Array.from(tabs.children) as HTMLElement[]) {
+      const active = child.id === `tab-${selected}`;
+      child.setAttribute("aria-selected", String(active));
+      child.tabIndex = active ? 0 : -1;
+    }
+    panel.setAttribute("aria-labelledby", `tab-${selected}`);
+  }
+
+  function redrawScene() {
+    paintJar?.(state);
+  }
+
+  function render() {
+    const open = visibleTabs(state);
+    if (!open.includes(selected)) selected = "Jar";
+    renderTabs(open);
+    const key = `${selected}/${state.research.join("/")}`;
+    let restoreLabel: string | null = null;
+    if (panelKey !== key) {
+      const focused = document.activeElement;
+      restoreLabel = focused instanceof HTMLElement && panel.contains(focused) ? focused.textContent : null;
+      panel.replaceChildren(element("h2", selected === "Jar" ? text.starter : tabLabels[selected]));
+      updatePanel = [];
+      const renderPanel = panels[selected];
+      if (renderPanel) renderPanel();
+      else panel.append(element("p", text.panelUnavailable));
+      panelKey = key;
+    }
+    for (const update of updatePanel) update();
+    if (restoreLabel) {
+      const restored = Array.from(panel.querySelectorAll("button")).find(control => control.textContent === restoreLabel && !control.disabled);
+      if (restored) restored.focus();
+      else tabs.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
+    }
+    const nextScene = `${state.cells}/${state.tallies.devotion}`;
+    if (sceneKey !== nextScene) {
+      sceneKey = nextScene;
+      redrawScene();
+    }
+  }
+
+  render();
+  return { advance: (seconds: number) => { step(state, seconds); render(); }, redrawScene };
+}

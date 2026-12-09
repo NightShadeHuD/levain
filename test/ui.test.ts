@@ -1,0 +1,178 @@
+import { Window } from "happy-dom";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { exportText, importText } from "../src/core/save";
+import { newGame } from "../src/core/state";
+import { activeClock } from "../src/ui/clock";
+import { mountGame } from "../src/ui/view";
+
+let browser: Window;
+
+beforeEach(() => {
+  browser = new Window({ url: "http://127.0.0.1/" });
+  vi.stubGlobal("document", browser.document);
+  vi.stubGlobal("HTMLElement", browser.HTMLElement);
+  vi.stubGlobal("HTMLCanvasElement", browser.HTMLCanvasElement);
+  vi.stubGlobal("Event", browser.Event);
+  vi.stubGlobal("KeyboardEvent", browser.KeyboardEvent);
+  vi.stubGlobal("getComputedStyle", browser.getComputedStyle.bind(browser));
+  vi.stubGlobal("matchMedia", browser.matchMedia.bind(browser));
+  vi.stubGlobal("localStorage", browser.localStorage);
+});
+
+afterEach(async () => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  await browser.close();
+});
+
+function root() {
+  const main = document.createElement("main");
+  document.body.append(main);
+  return main;
+}
+
+function control(container: HTMLElement, name: string): HTMLButtonElement {
+  const button = Array.from(container.querySelectorAll("button")).find(item => item.textContent === name);
+  if (!button) throw new Error(`Button not found: ${name}`);
+  return button;
+}
+
+test("ui: every unlocked tab renders", () => {
+  const app = root();
+  const state = newGame(1);
+  state.revealed = ["Jar", "Settings", "Work", "Build", "Murmurs", "Fridge", "Chronicle"];
+  mountGame(app, { state, now: () => 1000 });
+  const expected = ["Jar", "Work", "Build", "Murmurs", "Fridge", "Chronicle", "Settings"];
+  expect(Array.from(app.querySelectorAll('[role="tab"]'), tab => tab.textContent)).toEqual(expected);
+  for (const name of expected) {
+    control(app, name).click();
+    expect(control(app, name).getAttribute("aria-selected")).toBe("true");
+    expect(app.querySelector("h2")?.textContent).toBe(name === "Jar" ? "The starter" : name);
+    expect(app.querySelector('[role="tabpanel"]')?.getAttribute("aria-labelledby")).toBe(`tab-${name}`);
+  }
+  control(app, "Settings").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+  expect(document.activeElement).toBe(control(app, "Jar"));
+});
+
+test("ui: can play the opening batch using browser controls", () => {
+  const app = root();
+  const state = newGame(2);
+  const game = mountGame(app, { state, now: () => 1000 });
+  expect(app.querySelector('#tab-Work')).toBeNull();
+  for (let click = 0; click < 5; click += 1) control(app, "Feed the jar").click();
+  expect(state.resources.flour).toBe(25);
+  expect(app.textContent).toContain("The cells call you the Hand.");
+  control(app, "Work").click();
+  const input = app.querySelector<HTMLInputElement>("#job-ponderer")!;
+  input.focus();
+  input.value = "10";
+  game.advance(0.1);
+  expect(document.activeElement).toBe(input);
+  expect(input.value).toBe("10");
+  control(app, "Assign Ponderer").click();
+  expect(state.jobs.ponderer).toBe(10);
+  game.advance(41);
+  control(app, "Murmurs").click();
+  control(app, "Diastase").click();
+  control(app, "Fermentation").click();
+  expect(state.research).toEqual(["Diastase", "Fermentation"]);
+  control(app, "Build").click();
+  expect(control(app, "Buy Bubble").disabled).toBe(true);
+  state.resources.rise = 10;
+  game.advance(0);
+  control(app, "Buy Bubble").click();
+  expect(state.buildings.Bubble).toBe(1);
+  expect(state.housing).toBe(15);
+});
+
+test("ui: save transfer keeps progress on error and opens valid text", () => {
+  const app = root();
+  const initial = newGame(1);
+  const other = newGame(7);
+  const storedAppearance = vi.fn();
+  mountGame(app, { state: initial, now: () => 1000, saveAppearance: storedAppearance });
+  control(app, "Settings").click();
+  const field = app.querySelector("textarea")!;
+  field.value = "broken";
+  control(app, "Import save").click();
+  expect(app.querySelector('[role="status"]')?.textContent).toContain("Save could not be opened");
+  control(app, "Export save").click();
+  expect(importText(field.value)).toEqual({ ok: true, state: initial });
+  field.value = exportText(other);
+  control(app, "Import save").click();
+  expect(app.querySelector('[role="status"]')?.textContent).toBe("Save opened.");
+  control(app, "Export save").click();
+  expect(importText(field.value)).toEqual({ ok: true, state: other });
+  const appearance = app.querySelector("select")!;
+  appearance.value = "dark";
+  appearance.dispatchEvent(new Event("change"));
+  expect(app.dataset.theme).toBe("dark");
+  expect(storedAppearance).toHaveBeenCalledWith("dark");
+});
+
+test("ui: the active clock leaves hidden and long gaps for the away rules", () => {
+  let time = 0;
+  let hidden = false;
+  const advance = vi.fn();
+  const clock = activeClock(() => time, () => hidden, advance);
+  time = 100;
+  clock.tick();
+  hidden = true;
+  time = 200;
+  clock.tick();
+  hidden = false;
+  time = 60200;
+  clock.tick();
+  time = 60500;
+  clock.reset();
+  time = 60600;
+  clock.tick();
+  expect(advance.mock.calls).toEqual([[0.1], [0.1]]);
+});
+
+test("ui: the jar draws from theme roles and falls back without a canvas", () => {
+  const brush = { fillStyle: "", imageSmoothingEnabled: true, fillRect: vi.fn() };
+  const context = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(brush as unknown as CanvasRenderingContext2D);
+  const app = root();
+  mountGame(app, { state: newGame(1), now: () => 1000 });
+  const canvas = app.querySelector("canvas")!;
+  expect([canvas.width, canvas.height, canvas.getAttribute("aria-hidden")]).toEqual([192, 256, "true"]);
+  expect(brush.imageSmoothingEnabled).toBe(false);
+  expect(brush.fillRect).toHaveBeenCalledWith(0, 0, 192, 256);
+  context.mockReturnValue(null);
+  const fallback = root();
+  mountGame(fallback, { state: newGame(2), now: () => 1000 });
+  expect(fallback.querySelector("canvas")?.hidden).toBe(true);
+  expect(fallback.textContent).toContain("The jar picture is unavailable");
+  expect(control(fallback, "Feed the jar").disabled).toBe(false);
+});
+
+test("ui: the browser entry point mounts the starter game", async () => {
+  vi.useFakeTimers();
+  vi.resetModules();
+  const app = root();
+  app.id = "app";
+  await import("../src/main");
+  expect(app.dataset.theme).toBe("system");
+  expect(app.querySelector("h1")?.textContent).toBe("Levain");
+  control(app, "Feed the jar").click();
+  expect(app.querySelector('[role="status"]')?.textContent).toBe("Added 5 flour.");
+});
+
+test("ui: the browser restores appearance and supplies real Feed time", async () => {
+  vi.useFakeTimers();
+  vi.resetModules();
+  vi.spyOn(performance, "now").mockReturnValue(321);
+  localStorage.setItem("levain.appearance", "dark");
+  const app = root();
+  app.id = "app";
+  await import("../src/main");
+  expect(app.dataset.theme).toBe("dark");
+  control(app, "Feed the jar").click();
+  control(app, "Settings").click();
+  control(app, "Export save").click();
+  const saved = importText(app.querySelector("textarea")!.value);
+  if (!saved.ok) throw new Error(saved.problem);
+  expect(saved.state.feedTimes).toEqual([Math.floor(performance.timeOrigin + 321)]);
+});

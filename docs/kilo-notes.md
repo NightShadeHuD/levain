@@ -172,3 +172,18 @@ Five feeds reveal Work. Murmurs follows the first unit produced. Research reveal
 19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
   6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
 ```
+
+### 2026-12-09 T-10: first playable browser page
+
+The browser page advances active play and exposes Feed, assignments, research, purchases, Hydration, Discard and manual save transfer. The jar is still. Browser autosave waits for T-35, and time-away rewards wait for T-13.
+
+Chrome smoke testing covered the first five feeds, live production, a refused import, a successful import, two research purchases and a Bubble purchase. I inspected the 1280 × 850 opening and the 390 × 844 dark Work panel. The compact panel had no horizontal overflow. Other browser engines were not tested in this task.
+
+The first gate run could not load the Happy DOM environment for a test inside the isolated `.git` copy. The test now constructs a Happy DOM window directly in Vitest's Node runner. The second run found that the entry-point test missed a lost appearance preference and an inverted real-time timestamp. The tests assert both now.
+
+`SUITE_TIMEOUT=15 PLANTED_SECONDS=full bash tests/gates.sh --breaks-from docs/briefs/T-10.md` reported `53 tests, 53 executed, 0 failed, 0 skipped` and caught all seven T-10 mutations.
+
+```text
+19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
+  6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
+```

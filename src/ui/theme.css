@@ -1,0 +1,85 @@
+.game {
+  color-scheme: light;
+  --page: #ffffff;
+  --surface: #f5f5f7;
+  --raised: #fafafc;
+  --ink: #1d1d1f;
+  --muted: #6e6e73;
+  --line: #e0e0e0;
+  --control-line: #86868b;
+  --accent: #0066cc;
+  --focus: #0071e3;
+  --primary: #0066cc;
+  --on-primary: #ffffff;
+  --black: #000000;
+  --white: #ffffff;
+  --jar-wall: #f5f5f7;
+  --jar-shelf: #d2d2d7;
+  --jar-shadow: #86868b;
+  --jar-rim: #424245;
+  --jar-glass: #86868b;
+  --jar-inside: #fafafc;
+  --jar-dough: #ffffff;
+  --jar-dough-mark: #d2d2d7;
+  --jar-crust: #e0e0e0;
+  --jar-band: #b25000;
+  --jar-light: #ffffff;
+  --jar-flour: #86868b;
+  --font-display: "SF Pro Display", Inter, system-ui, -apple-system, sans-serif;
+  --font-body: "SF Pro Text", Inter, system-ui, -apple-system, sans-serif;
+  --body-size: 1.125rem;
+  --detail-size: 1rem;
+  --title-size: 2.5rem;
+  --heading-size: 1.75rem;
+  --space-xxs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+  --space-xxl: 48px;
+  --radius: 8px;
+  --pill: 9999px;
+  --width: 980px;
+  --target: 44px;
+  --focus-width: 2px;
+  --focus-gap: 2px;
+  --jar-width: 384px;
+  --jar-compact: 192px;
+  --jar-height: 512px;
+  background: var(--page);
+  color: var(--ink);
+}
+
+.game[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #000000;
+  --surface: #1d1d1f;
+  --raised: #2a2a2c;
+  --ink: #ffffff;
+  --muted: #cccccc;
+  --line: #424245;
+  --control-line: #8e8e93;
+  --accent: #5aabff;
+  --focus: #2997ff;
+  --jar-wall: #1d1d1f;
+  --jar-shelf: #2a2a2c;
+  --jar-shadow: #000000;
+}
+
+@media (prefers-color-scheme: dark) {
+  .game[data-theme="system"] {
+    color-scheme: dark;
+    --page: #000000;
+    --surface: #1d1d1f;
+    --raised: #2a2a2c;
+    --ink: #ffffff;
+    --muted: #cccccc;
+    --line: #424245;
+    --control-line: #8e8e93;
+    --accent: #5aabff;
+    --focus: #2997ff;
+    --jar-wall: #1d1d1f;
+    --jar-shelf: #2a2a2c;
+    --jar-shadow: #000000;
+  }
+}
