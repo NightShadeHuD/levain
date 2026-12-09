@@ -56,8 +56,8 @@ These rules settle questions that would otherwise be decided differently in each
 - **The last-seen time is written with every save,** so a clock that goes back and then forward never pays
   the same hours twice. Moving the clock forward on purpose is not prevented: it is a single-player game,
   and the cap limits what it gives.
-- **Time away is played in 1-second steps** for speed; its result must match 0.1-second steps within 2%
-  (AC-26).
+- **Time away uses the same 0.1-second ticks** for shared rules. Measure capped replays before optimizing.
+  Any optimization must match discrete outcomes and keep measured production within 2% (AC-26).
 - **Batch time** (for doctrines, Crumb Shots and splits) is game time since the batch began, time away
   included.
 
@@ -131,8 +131,9 @@ A batch starts with 10 cells, housing for 10, and nothing else.
 - If deaths leave fewer cells than the jobs ask for, jobs are cut until they fit, in this order: Ponderers,
   Sourers, Fermenters, Enzymers, Millers. The guard target is never cut; a squad simply cannot form until
   enough cells are idle.
-- **Feeding counts at most 10 times a second,** however fast the clicks or key repeats come. More are
-  ignored, so an auto-clicker gains little and the Devotion tally stays honest.
+- **Manual feeding counts at most 10 times in any rolling real-time second.** The page supplies a
+  monotonic timestamp. Game speed does not change the limit. An action that adds no flour does not
+  raise Devotion or consume a slot.
 
 ### 4.4 Hydration (research: Hydration)
 

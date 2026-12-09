@@ -67,3 +67,14 @@ Bulk quotes now sum single quotes for growing prices. Buy Max uses that same sum
 ```
 
 The first local commit inherited a personal Git address. The post-commit privacy gate caught it. Codex amended the unpushed commit using the address required by `gate.config`. Set the no-reply address on each local commit command so verification does not depend on global Git settings.
+
+### 2026-12-09 T-3: initial state, clock and Feed
+
+The core stores integer ticks and a carried microsecond remainder. Manual Feed takes a page-supplied real timestamp and caps effective clicks over a rolling second. Invalid input throws before any state changes. Percent effects add within their source and multiply across sources. The page and save codec still need to wire these contracts in.
+
+Self-review checked the first instant that frees a Feed slot, retained carry across calls, over-limit advances, and invalid amounts before mutation. `PLANTED_SECONDS=full bash tests/gates.sh --breaks-from docs/briefs/T-3.md` caught all eight named regressions. The suite reported `24 tests, 24 executed, 0 failed, 0 skipped`.
+
+```text
+19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
+  6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
+```

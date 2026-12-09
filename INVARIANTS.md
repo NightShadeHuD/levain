@@ -161,9 +161,9 @@ shows only its goal.
 
 ## §H Measurement
 
-**H1. The pacing targets in design section 14 hold.** `npm run sim` prints `pacing: all targets met`.
+**H1. The pacing targets in design section 16 hold after the pacing bot lands in T-17.** `npm run sim` prints `pacing: all targets met`.
 *Why:* an idle game lives or dies on pacing; a constant changed without the bot can wreck the first hour.
-*Check:* AC-35. Any change to `src/core/data.ts` runs it.
+*Check:* AC-35. From T-17 onward any change to `src/core/data.ts` runs it. The December 9 audit found that the original trigger required a simulator before its planned implementation.
 
 **H2. The test count only rises.** The floor in `tests/expected-count.txt` goes up as tests land.
 *Why:* a weak model under pressure deletes tests; the floor catches it.

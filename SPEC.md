@@ -147,7 +147,7 @@ name, and "passes" means its output shows the test passed and none failed.
 | AC-74 | A save from a newer version is refused and changes nothing. | Run: `npx vitest run -t "save: a newer version is refused"`. True when: it passes |
 | AC-75 | A strain that drops onto a full shelf becomes spores, and the game says so. | Run: `npx vitest run -t "strains: a drop onto a full shelf becomes spores"`. True when: it passes |
 | AC-76 | When deaths leave too few cells, jobs are cut in the design's order. | Run: `npx vitest run -t "jobs: after losses, jobs are cut in the set order"`. True when: it passes |
-| AC-77 | Feeding counts at most 10 times a second. | Run: `npx vitest run -t "feed: at most 10 feeds a second count"`. True when: it passes |
+| AC-77 | Manual feeding counts at most 10 times in any rolling real-time second. | Run: `npx vitest run -t "feed: at most 10 feeds a second count"`. True when: it passes |
 | AC-78 | At a bake, strains left on the shelf become spores. | Run: `npx vitest run -t "strains: the shelf turns into spores at a bake"`. True when: it passes |
 | AC-79 | Raisins fall only while the tab is visible, at seeded times 3 to 8 minutes apart, and a missed one costs nothing. | Run: `npx vitest run -t "raisins: seeded, visible only, missing costs nothing"`. True when: it passes |
 | AC-80 | Splits compare the batch with the best batch at every fifth shelf. | Run: `npx vitest run -t "splits: each fifth shelf is compared with the best batch"`. True when: it passes |
@@ -203,9 +203,11 @@ sim/                  the pacing bot (npm run sim)
 - **D-2** `src/core` is pure. It never imports from `src/ui`, never touches `document` or `window`, and
   never reads the clock or `Math.random`. Time comes in as an argument; randomness comes from the
   seeded generator in the state.
-- **D-3** `step(state, seconds)` advances the game in fixed steps of 0.1 s. Time away uses steps of 1 s.
-- **D-4** Amounts are JavaScript numbers. The game's range stays far below 1e300. A test guards against
-  NaN, Infinity and negative amounts (AC-9).
+- **D-3** `step(state, seconds)` advances the game in fixed steps of 0.1 s. Integer ticks and a carried
+  microsecond remainder preserve chunking at the input resolution. Time away uses the same ticks until a
+  measured optimization can reproduce their results. The page supplies manual Feed timestamps separately.
+- **D-4** Amounts are JavaScript numbers held at 1e300. Valid computed overflow saturates. Invalid amounts
+  entering the core fail visibly, with no change to state (AC-9).
 - **D-5** The random generator is mulberry32, seeded per save, and its state lives in the game state.
 - **D-6** Saves live in `localStorage` under `levain.save`, as JSON with a `version` field. Export and
   import use the same JSON as base64 text. Each version change adds a migration; old saves never break.
