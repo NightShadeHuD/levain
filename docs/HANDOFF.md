@@ -23,19 +23,19 @@ finding**: say so, do not reconcile it silently.
 ## 3. Current state
 
 ```
-REVISION:   T-12 done at 199416e, 2026-12-09
-SUITE:      76 passed, 0 failed, 0 skipped (tracked floor 76)
-GATES:      19 of 25 passed, 6 unconfigured, all 4 T-12 breaks caught. See SPEC §5 for the command.
+REVISION:   T-32 done at 1477394, 2026-12-09
+SUITE:      84 passed, 0 failed, 0 skipped (tracked floor 84)
+GATES:      19 of 25 passed, 6 unconfigured, all 7 T-32 breaks caught. See SPEC §5 for the command.
 CREW:       Codex builds and self-reviews. Record the review in the crew log.
-NEXT:       T-32 (doctrines). Write its brief before coding.
-NOT DONE:   T-32 and later rows. The full Fridge controls are T-14.
+NEXT:       T-13 (time away). Write its brief before coding.
+NOT DONE:   T-13 and later rows. The full Fridge controls are T-14.
 ```
 
 ## 4. Next action
 
 ```
-T-32: choose the batch doctrine at 15 minutes from the three tallies.
-Verify the tie margin, each effect, and that repeat feeding cannot farm Devotion.
+T-13: credit capped time away with the fixed game tick and keep the wall-clock high-water mark.
+Test earnings against active rules, prevent losses while away, and record a capped replay measurement.
 Safety: keep the existing tests and floor protection. Every configured gate must reach a verdict.
 ```
 
