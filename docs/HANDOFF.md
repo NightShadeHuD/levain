@@ -23,19 +23,19 @@ finding**: say so, do not reconcile it silently.
 ## 3. Current state
 
 ```
-REVISION:   T-34 done at 48f5e7c, 2026-12-09
-SUITE:      45 passed, 0 failed, 0 skipped (tracked floor 45)
-GATES:      19 of 25 passed, 6 unconfigured, the T-34 break caught. See SPEC §5 for the command.
+REVISION:   T-9 done at 89cfb40, 2026-12-09
+SUITE:      46 passed, 0 failed, 0 skipped (tracked floor 46)
+GATES:      19 of 25 passed, 6 unconfigured, the T-9 break caught. See SPEC §5 for the command.
 CREW:       Codex builds and self-reviews. Record the review in the crew log.
-NEXT:       T-9 (reveal rules). Brief docs/briefs/T-9.md.
-NOT DONE:   T-9 and the later rows in the plan. The page is still a placeholder.
+NEXT:       T-10 (first playable browser page). Write its brief before coding.
+NOT DONE:   T-10 and the later rows in the plan. The core has production and purchases. The page is still a placeholder.
 ```
 
 ## 4. Next action
 
 ```
-T-9: preserve tab reveals in state and update them when an action or production meets a threshold.
-Record peak flour before production can consume it. Preserve reveals through the save codec and defer rendering to T-10.
+T-10: hook feeding, assignment and purchases into the real browser page and fixed clock.
+Keep automatic saving with the single-writer protections so the page never enables an unsafe writer.
 Safety: keep the existing tests and floor protection. Every configured gate must reach a verdict.
 ```
 

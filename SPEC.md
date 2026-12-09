@@ -245,7 +245,7 @@ row's State when it changes. Strike a dropped task through with the reason, and 
 | T-8 | 1 One batch | Research: the table, prerequisites, unlock flags. **Risk: low.** | AC-18 | D-7 | done at `fa01f73` |
 | T-31 | 1 One batch | Hydration and Discard (design 4.4, 4.6). **Risk: low.** | AC-60, AC-61 | D-7 | done at `afe1da0` |
 | T-34 | 1 One batch | Treatises (design 4.7). **Risk: low.** | AC-68 | D-7 | done at `48f5e7c` |
-| T-9 | 1 One batch | Reveal rules: which tabs and buttons show, from the state. **Risk: low.** | AC-19 | D-2 | ☐ |
+| T-9 | 1 One batch | Reveal rules: which tabs and buttons show, from the state. **Risk: low.** | AC-19 | D-2 | done at `89cfb40` |
 | T-10 | 1 One batch | The page: panels for Jar, Work, Build, Murmurs; the jar canvas; the game loop and autosave every 30 s. **Risk: medium.** | AC-1, AC-20 | D-1, D-11 | ☐ |
 | T-37 | 1 One batch | The jar scene: the palette, sprites from code, the jar, dough, cells with job hats, bubbles, flour puffs, the 30-frame cap, reduced motion and the no-canvas fallback (design 19). **Risk: medium.** | AC-83, AC-84, AC-85, AC-52 | D-1 | ☐ |
 | T-35 | 1 One batch | Save safety in the page: one tab at a time, persistent storage, storage warnings, export to a file, the weekly reminder (design 11). **Risk: medium.** | AC-72, AC-73, AC-91 | D-6 | ☐ |
@@ -293,3 +293,4 @@ State is one of: ☐ not started, in progress, done at `<sha>`, ~~dropped~~ with
 | 2026-12-09 | `fa01f73` | `SUITE_TIMEOUT=15 bash tests/gates.sh --breaks-from docs/briefs/T-8.md` | 42 tests executed, 0 failed, 0 skipped, floor 42. Two named regressions caught. 19 of 25 gates passed, six unconfigured. | T-8 |
 | 2026-12-09 | `afe1da0` | `SUITE_TIMEOUT=15 bash tests/gates.sh --breaks-from docs/briefs/T-31.md` | 44 tests executed, 0 failed, 0 skipped, floor 44. Two named regressions caught. 19 of 25 gates passed, six unconfigured. | T-31 |
 | 2026-12-09 | `48f5e7c` | `SUITE_TIMEOUT=15 bash tests/gates.sh --breaks-from docs/briefs/T-34.md` | 45 tests executed, 0 failed, 0 skipped, floor 45. Price-factor regression caught. 19 of 25 gates passed, six unconfigured. | T-34 |
+| 2026-12-09 | `89cfb40` | `SUITE_TIMEOUT=15 bash tests/gates.sh --breaks-from docs/briefs/T-9.md` | 46 tests executed, 0 failed, 0 skipped, floor 46. Always-visible regression caught. 19 of 25 gates passed, six unconfigured. | T-9 |
