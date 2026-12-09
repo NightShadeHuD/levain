@@ -17,6 +17,7 @@ export const STARTING_FLOUR_CAP = 500;
 
 export const MICROS_PER_SECOND = 1_000_000;
 export const STEP_MICROS = 100_000;
+export const STEP_SECONDS = STEP_MICROS / MICROS_PER_SECOND;
 export const MAX_ADVANCE_SECONDS = 48 * 60 * 60 * 2;
 export const FEED_WINDOW_MS = 1_000;
 export const FEED_MAX_PER_SECOND = 10;
@@ -24,3 +25,6 @@ export const FEED_FLOUR = 5;
 export const AUTOLYSE_MULTIPLIER = 2;
 export const AUTOLYSE_RESEARCH = "Autolyse";
 export const BONUS_MIN_FACTOR = 0.1;
+
+export const GROWTH_RATE = 0.05;
+export const BIRTH_SUGAR = 0.2;

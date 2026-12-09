@@ -91,3 +91,16 @@ Self-review checked invalid UTF-8, future versions, the immutable v1 fixture and
 19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
   6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
 ```
+
+### 2026-12-09 T-5: growth pays sugar per tick
+
+Growth requests state the cells sought and corresponding sugar. Each tick limits births by housing and available sugar. The regression at 9.99 cells pays for the last 0.01 and reaches 10 exactly. No save fields changed.
+
+Two isolated mutation runs stalled. The second inverted the negative-duration guard and sent the tick loop toward an unreachable target. Codex stopped both runs and bounded the loop by a nonnegative count of complete ticks. The full gate reran with the same checks and a 15-second limit per isolated test suite.
+
+`SUITE_TIMEOUT=15 bash tests/gates.sh --breaks-from docs/briefs/T-5.md` reported `31 tests, 31 executed, 0 failed, 0 skipped` and caught the housing-bound mutation.
+
+```text
+19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
+  6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
+```
