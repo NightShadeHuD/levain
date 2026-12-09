@@ -23,19 +23,19 @@ finding**: say so, do not reconcile it silently.
 ## 3. Current state
 
 ```
-REVISION:   T-31 done at afe1da0, 2026-12-09
-SUITE:      44 passed, 0 failed, 0 skipped (tracked floor 44)
-GATES:      19 of 25 passed, 6 unconfigured, both T-31 breaks caught. See SPEC §5 for the command.
+REVISION:   T-34 done at 48f5e7c, 2026-12-09
+SUITE:      45 passed, 0 failed, 0 skipped (tracked floor 45)
+GATES:      19 of 25 passed, 6 unconfigured, the T-34 break caught. See SPEC §5 for the command.
 CREW:       Codex builds and self-reviews. Record the review in the crew log.
-NEXT:       T-34 (Treatises). Brief docs/briefs/T-34.md.
-NOT DONE:   T-34 and the later rows in the plan. The page is still a placeholder.
+NEXT:       T-9 (reveal rules). Brief docs/briefs/T-9.md.
+NOT DONE:   T-9 and the later rows in the plan. The page is still a placeholder.
 ```
 
 ## 4. Next action
 
 ```
-T-34: make Treatises available when all research has been bought. Use the shared price helper and apply output modifiers in the existing job tick.
-Preserve the older save fixtures while adding the Treatise count. The page control belongs in T-10.
+T-9: preserve tab reveals in state and update them when an action or production meets a threshold.
+Record peak flour before production can consume it. Preserve reveals through the save codec and defer rendering to T-10.
 Safety: keep the existing tests and floor protection. Every configured gate must reach a verdict.
 ```
 
