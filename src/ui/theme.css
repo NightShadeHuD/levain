@@ -25,6 +25,10 @@
   --jar-band: #b25000;
   --jar-light: #ffffff;
   --jar-flour: #86868b;
+  --scene-sour: #1e7b34;
+  --scene-mold: #30d158;
+  --scene-honey: #ffb340;
+  --scene-ponderer: #5aabff;
   --font-display: "SF Pro Display", Inter, system-ui, -apple-system, sans-serif;
   --font-body: "SF Pro Text", Inter, system-ui, -apple-system, sans-serif;
   --body-size: 1.125rem;
@@ -62,8 +66,6 @@
   --accent: #5aabff;
   --focus: #2997ff;
   --jar-wall: #1d1d1f;
-  --jar-shelf: #2a2a2c;
-  --jar-shadow: #000000;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -79,7 +81,5 @@
     --accent: #5aabff;
     --focus: #2997ff;
     --jar-wall: #1d1d1f;
-    --jar-shelf: #2a2a2c;
-    --jar-shadow: #000000;
   }
 }

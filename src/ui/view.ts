@@ -12,7 +12,7 @@ import { isShown, visibleTabs } from "../core/reveal";
 import { exportText, importText } from "../core/save";
 import type { GameState, ResourceName } from "../core/state";
 import { step } from "../core/step";
-import { JAR_HEIGHT, JAR_WIDTH, makeJarPainter } from "./scene";
+import { JAR_HEIGHT, JAR_WIDTH, jarTimeline, makeJarPainter } from "./scene";
 import { appearanceLabels, buildingBenefits, jobDescriptions, jobLabels, researchBenefits,
   resourceLabels, resourceSources, tabLabels, text } from "./text";
 
@@ -23,6 +23,7 @@ interface GameOptions {
   now: () => number;
   appearance?: Appearance;
   saveAppearance?: (appearance: Appearance) => void;
+  sceneMode?: () => { hidden: boolean; reduced: boolean };
 }
 
 function element<K extends keyof HTMLElementTagNameMap>(tag: K, label?: string, className?: string): HTMLElementTagNameMap[K] {
@@ -68,6 +69,7 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
   canvas.setAttribute("aria-hidden", "true");
   scene.append(canvas);
   const paintJar = makeJarPainter(canvas);
+  const timeline = paintJar ? jarTimeline(paintJar) : null;
   if (!paintJar) {
     canvas.hidden = true;
     scene.append(element("p", text.noCanvas, "scene-fallback"));
@@ -363,7 +365,12 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
   }
 
   function redrawScene() {
-    paintJar?.(state);
+    timeline?.invalidate();
+  }
+
+  function sceneFrame(time: number) {
+    const mode = options.sceneMode?.() ?? { hidden: false, reduced: true };
+    return timeline?.frame(state, time, mode.hidden, mode.reduced);
   }
 
   function render() {
@@ -388,7 +395,7 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
       if (restored) restored.focus();
       else tabs.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
     }
-    const nextScene = `${state.cells}/${state.tallies.devotion}`;
+    const nextScene = `${state.cells}/${state.tallies.devotion}/${state.hydration}/${state.resources.tang >= 100}/${Object.values(state.jobs).join()}/${Object.values(state.buildings).join()}`;
     if (sceneKey !== nextScene) {
       sceneKey = nextScene;
       redrawScene();
@@ -396,5 +403,6 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
   }
 
   render();
-  return { advance: (seconds: number) => { step(state, seconds); render(); }, redrawScene };
+  sceneFrame(0);
+  return { advance: (seconds: number) => { step(state, seconds); render(); }, redrawScene, sceneFrame, hasCanvas: timeline !== null };
 }

@@ -187,3 +187,16 @@ The first gate run could not load the Happy DOM environment for a test inside th
 19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
   6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
 ```
+
+### 2026-12-09 T-37: animate the jar within fixed draw caps
+
+The scene now draws worker sprites, building shapes, bubbles and flour puffs with 16 shared palette roles. Its scheduler stops drawing while hidden, enforces the frame budget, and redraws a still scene when reduced motion is active. The core game clock stays separate.
+
+Chrome showed changing canvas pixels under normal motion and pixel-identical frames across 400 ms under reduced motion. I inspected both captures at 1280 × 820. The first full gate found the scene tests missed the dough layer and flour puff expiry. The added assertions cover those paths.
+
+`SUITE_TIMEOUT=15 PLANTED_SECONDS=full bash tests/gates.sh --breaks-from docs/briefs/T-37.md` reported `57 tests, 57 executed, 0 failed, 0 skipped` and caught all four T-37 mutations.
+
+```text
+19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
+  6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
+```

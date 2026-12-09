@@ -162,6 +162,7 @@ name, and "passes" means its output shows the test passed and none failed.
 | AC-89 | The Wall of the Risen keeps the last 100 captains across bakes. | Run: `npx vitest run -t "wall: keeps the last 100 captains across bakes"`. True when: it passes |
 | AC-90 | A Feast doubles every job for 60 s once a batch from shelf 20, and keeps the squad home. | Run: `npx vitest run -t "feast: once a batch, jobs double, squad home"`. True when: it passes |
 | AC-91 | A read-only tab never steps the game. | Run: `npx vitest run -t "save: a read-only tab never steps the game"`. True when: it passes |
+| AC-92 | The visible jar draws at most 30 frames a second and draws none while hidden. | Run: `npx vitest run -t "scene: draws at most 30 frames a second and skips hidden tabs"`. True when: it passes |
 
 ## 4. Method
 
@@ -247,7 +248,7 @@ row's State when it changes. Strike a dropped task through with the reason, and 
 | T-34 | 1 One batch | Treatises (design 4.7). **Risk: low.** | AC-68 | D-7 | done at `48f5e7c` |
 | T-9 | 1 One batch | Reveal rules: which tabs and buttons show, from the state. **Risk: low.** | AC-19 | D-2 | done at `89cfb40` |
 | T-10 | 1 One batch | First playable page: Jar, Work, Build, Murmurs and revealed panels, a still jar scene, the active game loop and manual save transfer. **Risk: medium.** | AC-1, AC-20 | D-1, D-11 | done at `f2d2341` |
-| T-37 | 1 One batch | The jar scene: the palette, sprites from code, the jar, dough, cells with job hats, bubbles, flour puffs, the 30-frame cap, reduced motion and the no-canvas fallback (design 19). **Risk: medium.** | AC-83, AC-84, AC-85, AC-52 | D-1 | ☐ |
+| T-37 | 1 One batch | The jar scene: the palette, sprites from code, the jar, dough, cells with job hats, bubbles, flour puffs, the 30-frame cap, reduced motion and the no-canvas fallback (design 19). **Risk: medium.** | AC-83, AC-85, AC-92, AC-52 | D-1 | ☐ |
 | T-35 | 1 One batch | Save safety in the page: one writer before enabling 30-second autosaves, persistent storage, storage warnings, file export and the weekly reminder (design 11). **Risk: medium.** | AC-72, AC-73, AC-91 | D-6 | ☐ |
 | T-11 | 2 The Fridge | Combat: squad, molds, jars, Crocks, losses, rewards. **Risk: medium.** | AC-21, AC-22, AC-63, AC-64, AC-65, AC-57 | D-3, D-7 | ☐ |
 | T-12 | 2 The Fridge | Banked Mother, Mold Monarchs (drops wait for T-19: bank a placeholder), shelf milestones. **Risk: low.** | AC-23, AC-24, AC-25 | D-7 | ☐ |

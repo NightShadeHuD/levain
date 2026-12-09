@@ -20,14 +20,23 @@ function readAppearance(): Appearance {
 const app = document.getElementById("app");
 if (app) {
   const seed = crypto.getRandomValues(new Uint32Array(1))[0]!;
+  const motion = matchMedia("(prefers-reduced-motion: reduce)");
   const game = mountGame(app, {
     state: newGame(seed),
     now: () => Math.floor(performance.timeOrigin + performance.now()),
     appearance: readAppearance(),
     saveAppearance: choice => localStorage.setItem(APPEARANCE_KEY, choice),
+    sceneMode: () => ({ hidden: document.hidden, reduced: motion.matches }),
   });
   const clock = activeClock(() => performance.now(), () => document.hidden, game.advance);
   document.addEventListener("visibilitychange", clock.reset);
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", game.redrawScene);
   setInterval(clock.tick, STEP_SECONDS * MILLISECONDS_PER_SECOND);
+  if (game.hasCanvas) {
+    const draw = (time: number) => {
+      game.sceneFrame(time);
+      requestAnimationFrame(draw);
+    };
+    requestAnimationFrame(draw);
+  }
 }

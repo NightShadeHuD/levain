@@ -176,3 +176,16 @@ test("ui: the browser restores appearance and supplies real Feed time", async ()
   if (!saved.ok) throw new Error(saved.problem);
   expect(saved.state.feedTimes).toEqual([Math.floor(performance.timeOrigin + 321)]);
 });
+
+test("scene: no canvas, the game still runs", () => {
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+  const app = root();
+  const state = newGame(2);
+  const game = mountGame(app, { state, now: () => 1000 });
+  expect(app.querySelector("canvas")?.hidden).toBe(true);
+  expect(app.textContent).toContain("The jar picture is unavailable");
+  control(app, "Feed the jar").click();
+  game.advance(0.1);
+  expect(state.ticks).toBe(1);
+  expect(state.resources.flour).toBe(5);
+});
