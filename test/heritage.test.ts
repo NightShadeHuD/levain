@@ -3,7 +3,7 @@ import { feed } from "../src/core/actions";
 import { observeTime } from "../src/core/away";
 import { bake } from "../src/core/bake";
 import { buildingPrices, buy, buyMax } from "../src/core/buildings";
-import { HERITAGE_NAMES } from "../src/core/data";
+import { HERITAGE, HERITAGE_NAMES } from "../src/core/data";
 import { proposedSquad } from "../src/core/fridge";
 import { buyHeritage, heritageBonus, heritageCost, heritageUnlocked } from "../src/core/heritage";
 import { assign } from "../src/core/jobs";
@@ -19,7 +19,7 @@ function ready() {
   return state;
 }
 
-test("heritage: costs and effects match the table", () => {
+function buyOpeningHeritage() {
   const state = ready();
   expect(HERITAGE_NAMES.map(name => heritageCost(state, name))).toEqual([5, 5, 5, 8, 8, 15, 20, 30, 40, 25, 200]);
   for (const name of ["Vigor", "Appetite", "Insight", "Acidity", "Crust"] as const) {
@@ -29,7 +29,6 @@ test("heritage: costs and effects match the table", () => {
     expect(heritageCost(state, name)).toBeCloseTo((name === "Acidity" || name === "Crust" ? 8 : 5) * 1.35, 12);
     state.permanent.mother = heritageCost(state, name)!;
     expect(buyHeritage(state, name)).toBe(true);
-    expect(heritageBonus(state, name)).toBeCloseTo(0.2, 12);
   }
   expect(heritageCost(state, "Vigor")).toBeCloseTo(9.1125, 12);
   state.housing = 20;
@@ -41,9 +40,35 @@ test("heritage: costs and effects match the table", () => {
   step(state, 0.1);
   expect(state.cells).toBeCloseTo(10.036, 12);
   expect(state.resources.flour).toBeCloseTo(6.096, 12);
-  expect(state.resources.murmurs).toBeCloseTo(0.024, 12);
   expect(assign(state, "guard", 5)).toBe(true);
-  expect(proposedSquad(state)).toEqual({ guards: 5, attack: 6, maxHp: 60, hp: 60 });
+  return state;
+}
+
+test("heritage: costs and effects match the table", () => {
+  const state = buyOpeningHeritage();
+  for (const name of ["Vigor", "Appetite", "Crust"] as const) expect(heritageBonus(state, name)).toBeCloseTo(0.2, 12);
+  expect(heritageBonus(state, "Insight")).toBe(1);
+  expect(heritageBonus(state, "Acidity")).toBe(1);
+  expect(state.resources.murmurs).toBeCloseTo(0.04, 12);
+  expect(proposedSquad(state)).toEqual({ guards: 5, attack: 10, maxHp: 60, hp: 60 });
+});
+
+test("heritage: the original Insight and Acidity rates still compose by level", () => {
+  const insight = HERITAGE.Insight.effect;
+  const acidity = HERITAGE.Acidity.effect;
+  try {
+    HERITAGE.Insight.effect = 0.1;
+    HERITAGE.Acidity.effect = 0.1;
+    const state = buyOpeningHeritage();
+    for (const name of ["Vigor", "Appetite", "Insight", "Acidity", "Crust"] as const) {
+      expect(heritageBonus(state, name)).toBeCloseTo(0.2, 12);
+    }
+    expect(state.resources.murmurs).toBeCloseTo(0.024, 12);
+    expect(proposedSquad(state)).toEqual({ guards: 5, attack: 6, maxHp: 60, hp: 60 });
+  } finally {
+    HERITAGE.Insight.effect = insight;
+    HERITAGE.Acidity.effect = acidity;
+  }
 });
 
 test("heritage: late upgrades open at their milestones and respect their ceilings", () => {

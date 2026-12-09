@@ -308,3 +308,18 @@ Save version 12 preserves purchases and the first time-away milestone. Earlier s
 19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
   6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
 ```
+
+### 2026-12-09 T-17: measure and tune early pacing
+
+The bot calls the normal player actions and fixed ticks. Before tuning, `npm run sim` opened Fermentation at 2.33 minutes and the Fridge at 7.67, with shelf 10 at 26.50 and 24.73 minutes in the first two batches. It missed the Fridge, first bake and second-batch targets.
+
+The tuned run put Fermentation at 2.33 minutes, the Fridge at 8.67, and shelf 10 at 31.37 and 24.70 minutes. The first bake's 30 Mother paid for five Heritage levels. Eight of ten bakes set a new career best, finishing on shelf 34. The separate first hour ended at 2,235 cells in 2,235 housing with no sampled interval below half. `npm run sim` printed `pacing: all targets met`.
+
+I raised the research prices of Acid Wall, Levain Build and Gluten Weaving. I strengthened Insight and Acidity so the second batch benefits from early purchases. The first gate refused replacing the old Heritage readings. The tests now assert those exact readings against the original table and independently check the tuned table, production and combat. This measures the bot. The owner playtest and later Trial and Bakery balance pass remain open.
+
+`SUITE_TIMEOUT=15 PLANTED_SECONDS=full bash tests/gates.sh --breaks-from docs/briefs/T-17.md` reported `119 tests, 119 executed, 0 failed, 0 skipped` and caught both T-17 mutations.
+
+```text
+19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
+  6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
+```

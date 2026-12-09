@@ -9,6 +9,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run --reporter=default --reporter=junit --outputFile.junit=artifacts/test-results/junit.xml",
+    "sim": "node sim/run.mjs",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

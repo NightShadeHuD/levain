@@ -178,9 +178,9 @@ Bought once per batch with murmurs. Memory keeps some across a bake (section 6.2
 | Writing in Foam | 80 | Fermentation | Archives; the Chronicle tab |
 | Symbiosis | 120 | Fermentation | Sourers, Tang |
 | Stretch and Fold | 200 | Symbiosis | every job ×1.5 |
-| Acid Wall | 250 | Symbiosis | Guards, Acid Bastions, gear; the Fridge tab |
-| Levain Build | 400 | Acid Wall | Warm Spots |
-| Gluten Weaving | 600 | Levain Build | Gluten Halls |
+| Acid Wall | 400 | Symbiosis | Guards, Acid Bastions, gear; the Fridge tab |
+| Levain Build | 1,500 | Acid Wall | Warm Spots |
+| Gluten Weaving | 1,100 | Levain Build | Gluten Halls |
 | Scoring | 900 | Acid Wall | guard attack ×1.5 |
 | Cartography | 1,200 | Scoring | Forays |
 | Banneton | 1,500 | Gluten Weaving | Pantries hold ×2 |
@@ -310,8 +310,8 @@ Bought with Mother. Level `n` costs `base × 1.35^n`.
 |---|---|---|---|
 | Vigor | 5 | growth +10% | from the start |
 | Appetite | 5 | flour +10% | from the start |
-| Insight | 5 | murmurs +10% | from the start |
-| Acidity | 8 | guard attack +10% | from the start |
+| Insight | 5 | murmurs +50% | from the start |
+| Acidity | 8 | guard attack +50% | from the start |
 | Crust | 8 | guard HP +10% | from the start |
 | Memory | 15 | keep 1 more research of your choice at each bake (at most 10) | after the first bake |
 | Thrift | 20 | building costs ×0.97 (at most 20 levels) | after 2 bakes |
@@ -446,11 +446,11 @@ bonus lasts until the UTC day ends, and missing a day costs nothing.
 
 ## 16 Pacing
 
-The constants in this document are starting values. A rough model (1-second steps, a simple bot) gave, for
+The original constants were starting values. A rough model (1-second steps, a simple bot) gave, for
 the first batch: Fermentation at 2.1 minutes, the Fridge at 12.6, shelf 10 at 37.0, about 280 Mother; the
 second batch reached shelf 10 about 10% sooner, which misses the target below: tuning must fix it. Version 1's constants failed it: shelf 10 at 16 minutes, 3
-Mother at the first bake, and a death spiral that left 3 cells of 325. T-17 builds the real bot against
-the real rules and tunes `data.ts` until these targets hold:
+Mother at the first bake, and a death spiral that left 3 cells of 325. Run `npm run sim` for the current
+fixed-tick results. SPEC section 5 records the measured baseline and tuning. The targets are:
 
 | Moment | Target, in game time, for the simple bot |
 |---|---|
@@ -479,7 +479,7 @@ Version 1 gave a player reasons to return after hours. These give reasons to sta
 without punishing anyone who leaves.
 
 - **The next goal.** Under the jar, one line always names the nearest unlock and how far off it is: "Acid
-  Wall: 180 of 250 murmurs". There is always a next thing.
+  Wall: 180 of 400 murmurs". There is always a next thing.
 - **Raisins.** While the tab is visible, a raisin drops into the jar every 3 to 8 minutes (picked by the seeded
   random numbers). Clicking it within 10 s gives one of: 30 s of ×3 to one job, 60 s of production at once, or
   a free gear level. A missed raisin just sinks; nothing is lost. Raisins never fall during time away, so
