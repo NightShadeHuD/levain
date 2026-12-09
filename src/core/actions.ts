@@ -1,4 +1,4 @@
-import { AUTOLYSE_MULTIPLIER, FEED_FLOUR, FEED_MAX_PER_SECOND, FEED_WINDOW_MS, VALUE_CAP } from "./data";
+import { AUTOLYSE_MULTIPLIER, AUTOLYSE_RESEARCH, FEED_FLOUR, FEED_MAX_PER_SECOND, FEED_WINDOW_MS, VALUE_CAP } from "./data";
 import { assertPlayableState, type GameState } from "./state";
 
 export function hasResearch(state: GameState, name: string): boolean {
@@ -15,7 +15,7 @@ export function feed(state: GameState, nowMilliseconds: number): boolean {
   const recent = state.feedTimes.filter(time => time > nowMilliseconds - FEED_WINDOW_MS);
   if (recent.length >= FEED_MAX_PER_SECOND) return false;
 
-  const added = hasResearch(state, "Autolyse") ? FEED_FLOUR * AUTOLYSE_MULTIPLIER : FEED_FLOUR;
+  const added = hasResearch(state, AUTOLYSE_RESEARCH) ? FEED_FLOUR * AUTOLYSE_MULTIPLIER : FEED_FLOUR;
   const flour = Math.min(state.flourCap, state.resources.flour + added);
   if (flour === state.resources.flour) return false;
 

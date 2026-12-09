@@ -9,6 +9,8 @@ export const VALUE_CAP = 1e300;
 export const MIN_GROWING_PRICE_FACTOR = 1.1;
 
 export const SAVE_VERSION = 1;
+export const SAVE_MAX_BYTES = 512 * 1024;
+export const MAX_RNG_STATE = 0xffff_ffff;
 export const RESOURCE_NAMES = ["flour", "sugar", "rise", "tang", "murmurs", "crackers"] as const;
 export const STARTING_CELLS = 10;
 export const STARTING_FLOUR_CAP = 500;
@@ -20,4 +22,5 @@ export const FEED_WINDOW_MS = 1_000;
 export const FEED_MAX_PER_SECOND = 10;
 export const FEED_FLOUR = 5;
 export const AUTOLYSE_MULTIPLIER = 2;
+export const AUTOLYSE_RESEARCH = "Autolyse";
 export const BONUS_MIN_FACTOR = 0.1;

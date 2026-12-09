@@ -78,3 +78,16 @@ Self-review checked the first instant that frees a Feed slot, retained carry acr
 19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
   6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
 ```
+
+### 2026-12-09 T-4: bounded save imports and the v1 fixture
+
+The pure codec validates a parsed save before returning new state. It retains the RNG, tick carry, manual Feed timestamps and saved time high-water mark. The size limit applies before parsing. Actual storage and compatibility with other browsers will be checked in the page task.
+
+The first mutation used a cap check also enforced by the core validator. The gate showed the mutation could not distinguish the changed code. The replacement targets signed zero, which the codec rejects to preserve exact round trips. The unchanged purity test also caught the word `window` in an error message. The message now describes the timestamp span directly.
+
+Self-review checked invalid UTF-8, future versions, the immutable v1 fixture and state constraints. `PLANTED_SECONDS=full bash tests/gates.sh --breaks-from docs/briefs/T-4.md` caught the six T-4 mutations. The suite reported `30 tests, 30 executed, 0 failed, 0 skipped`.
+
+```text
+19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
+  6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
+```

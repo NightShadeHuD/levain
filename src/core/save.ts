@@ -1,0 +1,175 @@
+import { AUTOLYSE_RESEARCH, FEED_MAX_PER_SECOND, FEED_WINDOW_MS, MAX_RNG_STATE, RESOURCE_NAMES, SAVE_MAX_BYTES, SAVE_VERSION, VALUE_CAP } from "./data";
+import { assertPlayableState, type GameState } from "./state";
+
+type Fields = Record<string, unknown>;
+type LoadResult = { ok: true; state: GameState } | { ok: false; problem: string };
+type Migration = (old: Fields) => Fields;
+
+const MIGRATIONS = new Map<number, Migration>();
+const SAVE_FIELDS = ["version", "saveCounter", "lastSeenMs", "rng", "ticks", "carryMicros", "resources",
+  "cells", "housing", "flourCap", "research", "feedTimes", "tallies"];
+const TALLY_FIELDS = ["devotion", "thought", "valour"];
+const MAX_BASE64_LENGTH = 4 * Math.ceil(SAVE_MAX_BYTES / 3);
+
+function object(value: unknown, name: string): Fields {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    throw new TypeError(`${name} must be an object`);
+  }
+  return value as Fields;
+}
+
+function checkFields(value: Fields, name: string, keys: readonly string[]): void {
+  for (const key of keys) {
+    if (!Object.hasOwn(value, key)) throw new TypeError(`Missing field ${name}${key}`);
+  }
+  for (const key of Object.keys(value)) {
+    if (!keys.includes(key)) throw new TypeError(`Unknown field ${name}${key}`);
+  }
+}
+
+function amount(value: unknown, field: string): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > VALUE_CAP || Object.is(value, -0)) {
+    throw new RangeError(`${field} must be a finite amount between 0 and ${VALUE_CAP}`);
+  }
+  return value;
+}
+
+function counter(value: unknown, field: string): number {
+  const result = amount(value, field);
+  if (!Number.isSafeInteger(result)) throw new RangeError(`${field} must be a safe integer`);
+  return result;
+}
+
+function counterList(value: unknown, field: string): number[] {
+  if (!Array.isArray(value) || value.length > FEED_MAX_PER_SECOND) {
+    throw new RangeError(`${field} must contain at most ${FEED_MAX_PER_SECOND} timestamps`);
+  }
+  const times = value.map((entry: unknown, index) => counter(entry, `${field}[${index}]`));
+  const first = times[0];
+  const last = times.at(-1);
+  if (first !== undefined && last !== undefined && last - first >= FEED_WINDOW_MS) {
+    throw new RangeError(`${field} must span less than one second`);
+  }
+  return times;
+}
+
+function readResearch(value: unknown): string[] {
+  if (!Array.isArray(value)) throw new TypeError("research must be a list");
+  const known = new Set<string>([AUTOLYSE_RESEARCH]);
+  const seen = new Set<string>();
+  for (const entry of value) {
+    if (typeof entry !== "string" || !known.has(entry)) {
+      throw new TypeError(`Unknown research name: ${JSON.stringify(entry)}`);
+    }
+    if (seen.has(entry)) throw new TypeError(`Duplicate research name: ${entry}`);
+    seen.add(entry);
+  }
+  return [...seen];
+}
+
+function readVersion(root: Fields): number {
+  if (!Object.hasOwn(root, "version")) throw new TypeError("Missing version field");
+  const version = counter(root.version, "version");
+  if (version < 1) throw new RangeError("version must be positive");
+  if (version > SAVE_VERSION) throw new RangeError(`Made by a newer version of Levain (${version}); this is version ${SAVE_VERSION}`);
+  return version;
+}
+
+function readState(root: Fields): GameState {
+  checkFields(root, "", SAVE_FIELDS);
+  const rng = object(root.rng, "rng");
+  checkFields(rng, "rng.", ["state"]);
+  const rngState = counter(rng.state, "rng.state");
+  if (rngState > MAX_RNG_STATE) throw new RangeError("rng.state must fit in 32 bits");
+  const resourceFields = object(root.resources, "resources");
+  checkFields(resourceFields, "resources.", RESOURCE_NAMES);
+  const resources = Object.fromEntries(RESOURCE_NAMES.map(name => [name, amount(resourceFields[name], `resources.${name}`)])) as GameState["resources"];
+  const tallies = object(root.tallies, "tallies");
+  checkFields(tallies, "tallies.", TALLY_FIELDS);
+
+  const state: GameState = {
+    version: SAVE_VERSION,
+    saveCounter: counter(root.saveCounter, "saveCounter"),
+    lastSeenMs: counter(root.lastSeenMs, "lastSeenMs"),
+    rng: { state: rngState },
+    ticks: counter(root.ticks, "ticks"),
+    carryMicros: counter(root.carryMicros, "carryMicros"),
+    resources,
+    cells: amount(root.cells, "cells"),
+    housing: amount(root.housing, "housing"),
+    flourCap: amount(root.flourCap, "flourCap"),
+    research: readResearch(root.research),
+    feedTimes: counterList(root.feedTimes, "feedTimes"),
+    tallies: {
+      devotion: amount(tallies.devotion, "tallies.devotion"),
+      thought: amount(tallies.thought, "tallies.thought"),
+      valour: amount(tallies.valour, "tallies.valour"),
+    },
+  };
+  assertPlayableState(state);
+  return state;
+}
+
+function utf8Bytes(text: string): Uint8Array {
+  if (text.length > SAVE_MAX_BYTES) throw new RangeError("Save exceeds the size limit");
+  const bytes = new TextEncoder().encode(text);
+  if (bytes.length > SAVE_MAX_BYTES) throw new RangeError("Save exceeds the size limit");
+  return bytes;
+}
+
+function failure(error: unknown): LoadResult {
+  return { ok: false, problem: error instanceof Error ? error.message : "Invalid save" };
+}
+
+export function serialise(state: GameState): string {
+  if (state.version !== SAVE_VERSION) throw new RangeError("Cannot write an unsupported save version");
+  const text = JSON.stringify(readState(object(state, "Save")));
+  utf8Bytes(text);
+  return text;
+}
+
+export function deserialise(text: string): LoadResult {
+  try {
+    utf8Bytes(text);
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text.trim());
+    } catch {
+      throw new SyntaxError("Save is not JSON");
+    }
+    let root = object(parsed, "Save");
+    let version = readVersion(root);
+    while (version < SAVE_VERSION) {
+      const migrate = MIGRATIONS.get(version);
+      if (!migrate) throw new RangeError(`No migration from save version ${version}`);
+      root = migrate(root);
+      if (root.version !== version + 1) throw new RangeError(`Invalid migration from save version ${version}`);
+      version += 1;
+    }
+    return { ok: true, state: readState(root) };
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+export function exportText(state: GameState): string {
+  const bytes = utf8Bytes(serialise(state));
+  return btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join(""));
+}
+
+export function importText(text: string): LoadResult {
+  try {
+    if (text.length > MAX_BASE64_LENGTH) throw new RangeError("Save exceeds the size limit");
+    const trimmed = text.trim();
+    if (trimmed.length === 0) throw new SyntaxError("Save is empty");
+    if (/^[{["0-9-]|^(null|true|false)$/.test(trimmed)) return deserialise(text);
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(trimmed)) throw new SyntaxError("Save must be JSON or base64 text");
+    const binary = atob(trimmed);
+    if (binary.length > SAVE_MAX_BYTES) throw new RangeError("Save exceeds the size limit");
+    const bytes = Uint8Array.from(binary, byte => byte.charCodeAt(0));
+    const json = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return deserialise(json);
+  } catch (error) {
+    return failure(error);
+  }
+}

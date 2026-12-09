@@ -6,6 +6,7 @@ export type ResourceName = typeof RESOURCE_NAMES[number];
 export interface GameState {
   version: number;
   saveCounter: number;
+  lastSeenMs: number;
   rng: Rng;
   ticks: number;
   carryMicros: number;
@@ -23,6 +24,7 @@ export function newGame(seed: number): GameState {
   return {
     version: SAVE_VERSION,
     saveCounter: 0,
+    lastSeenMs: 0,
     rng: makeRng(seed),
     ticks: 0,
     carryMicros: 0,

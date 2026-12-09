@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "saveCounter": 0,
+  "lastSeenMs": 0,
+  "rng": { "state": 1 },
+  "ticks": 300,
+  "carryMicros": 0,
+  "resources": { "flour": 35, "sugar": 0, "rise": 0, "tang": 0, "murmurs": 0, "crackers": 0 },
+  "cells": 10,
+  "housing": 10,
+  "flourCap": 500,
+  "research": [],
+  "feedTimes": [30000, 30001, 30002, 30003, 30004, 30005, 30006],
+  "tallies": { "devotion": 7, "thought": 0, "valour": 0 }
+}

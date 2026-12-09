@@ -1,0 +1,95 @@
+import { readFileSync } from "node:fs";
+import { expect, test } from "vitest";
+import { feed } from "../src/core/actions";
+import { SAVE_MAX_BYTES } from "../src/core/data";
+import { nextFloat } from "../src/core/rng";
+import { deserialise, exportText, importText, serialise } from "../src/core/save";
+import { newGame } from "../src/core/state";
+import { step } from "../src/core/step";
+
+test("save: round trip gives an identical state", () => {
+  const state = newGame(203);
+  state.saveCounter = 9;
+  state.lastSeenMs = 7000;
+  state.research.push("Autolyse");
+  state.resources.tang = 5.25;
+  step(state, 0.15);
+  feed(state, 6000);
+  nextFloat(state.rng);
+  const json = serialise(state);
+  const encoded = exportText(state);
+  expect(deserialise(json)).toEqual({ ok: true, state });
+  expect(importText(`  \n${encoded}\n `)).toEqual({ ok: true, state });
+  expect(importText(`  \n${json}\n `)).toEqual({ ok: true, state });
+  const restored = importText(encoded);
+  if (!restored.ok) throw new Error(restored.problem);
+  expect(restored.state).not.toBe(state);
+  expect(nextFloat(restored.state.rng)).toBe(nextFloat(state.rng));
+});
+
+test("save: a bad import changes nothing and names the problem", () => {
+  const active = newGame(8);
+  const before = structuredClone(active);
+  const json = serialise(active);
+  const cases = [
+    ["", /empty/], ["this is not a save", /JSON or base64/], ["{broken", /not JSON/],
+    [json.replace('"flour":0,', ""), /Missing field resources\.flour/],
+    ...["-1", '"NaN"', "1e999", "2e300", "-0"].map(value => [json.replace('"flour":0', `"flour":${value}`), /resources\.flour/] as const),
+  ] as const;
+  for (const [text, problem] of cases) {
+    expect(importText(text)).toMatchObject({ ok: false, problem: expect.stringMatching(problem) });
+    expect(active).toEqual(before);
+  }
+});
+
+test("save: every old version migrates", () => {
+  const fixture = readFileSync(new URL("./fixtures/save-v1.json", import.meta.url), "utf8");
+  const expected = newGame(1);
+  step(expected, 30);
+  for (let time = 30000; time < 30007; time += 1) feed(expected, time);
+  expect(deserialise(fixture)).toEqual({ ok: true, state: expected });
+  expect(deserialise('{"version":0}')).toEqual({ ok: false, problem: "version must be positive" });
+});
+
+test("save: a newer version is refused", () => {
+  const active = newGame(8);
+  const newer = { ...active, version: 2, futureField: true };
+  const before = structuredClone(active);
+  expect(importText(JSON.stringify(newer))).toEqual({
+    ok: false,
+    problem: "Made by a newer version of Levain (2); this is version 1",
+  });
+  expect(active).toEqual(before);
+});
+
+test("save: invalid types and inconsistent fields are refused", () => {
+  const original = newGame(8);
+  const cases = [
+    [[], /object/], [null, /object/], [{}, /version/],
+    [{ ...original, version: 1.5 }, /version/],
+    [{ ...original, saveCounter: 2 ** 53 }, /saveCounter/],
+    [{ ...original, lastSeenMs: -1 }, /lastSeenMs/],
+    [{ ...original, rng: { state: 2 ** 32 } }, /rng\.state/],
+    [{ ...original, carryMicros: 100000 }, /carry/],
+    [{ ...original, cells: 11 }, /cells exceed housing/],
+    [{ ...original, resources: { ...original.resources, sugar: 501 } }, /flourCap/],
+    [{ ...original, feedTimes: [100, 99] }, /Feed timestamps/],
+    [{ ...original, feedTimes: [100, 1100] }, /less than one second/],
+    [{ ...original, research: ["Autolyse", "Autolyse"] }, /Duplicate research name/],
+    [{ ...original, unexpected: true }, /Unknown field unexpected/],
+  ] as const;
+  for (const [value, problem] of cases) {
+    expect(deserialise(JSON.stringify(value))).toMatchObject({ ok: false, problem: expect.stringMatching(problem) });
+  }
+  expect(() => serialise({ ...original, cells: Infinity })).toThrow(/cells/);
+});
+
+test("save: import checks byte and UTF-8 bounds before replacing state", () => {
+  expect(importText(" ".repeat(SAVE_MAX_BYTES * 2))).toMatchObject({ ok: false, problem: expect.stringMatching(/size limit/) });
+  expect(importText(btoa("A".repeat(SAVE_MAX_BYTES + 1)))).toMatchObject({ ok: false, problem: expect.stringMatching(/size limit/) });
+  expect(deserialise(`"${"é".repeat(SAVE_MAX_BYTES / 2)}"`)).toMatchObject({ ok: false, problem: expect.stringMatching(/size limit/) });
+  expect(importText(btoa("\xc3\x28"))).toMatchObject({ ok: false, problem: expect.stringMatching(/utf-8/i) });
+  const json = JSON.stringify({ ...newGame(4), research: ["Épeautre"] });
+  const encoded = btoa(Array.from(new TextEncoder().encode(json), byte => String.fromCharCode(byte)).join(""));
+  expect(importText(encoded)).toEqual({ ok: false, problem: 'Unknown research name: "Épeautre"' });
+});

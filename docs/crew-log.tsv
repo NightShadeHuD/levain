@@ -3,3 +3,4 @@ date	task	risk	model	effort	attempts	gate result	input	cache-write	cache-read	ou
 2026-11-25T23:44:44Z	T-2b	medium	default	default	1	gates exit 0: 19 of 24 pass, 5 unconfigured, 0 could not judge; all 3 breaks caught	-	-	-	-	0
 2026-12-09T05:10:37Z	T-2c	medium	Codex	-	1	gates exit 0: 19 of 25 pass, 6 unconfigured, 0 could not judge, all 5 breaks caught	-	-	-	-	- (owner requested a single Codex agent, self-review found 0 Important findings)
 2026-12-09T05:17:18Z	T-3	medium	Codex	-	1	gates exit 0: 19 of 25 pass, 6 unconfigured, 0 could not judge, all 8 breaks caught	-	-	-	-	- (owner requested a single Codex agent, self-review found 0 Important findings)
+2026-12-09T05:36:14Z	T-4	medium	Codex	-	2	gates exit 0: 19 of 25 pass, 6 unconfigured, 0 could not judge, all 6 T-4 breaks caught	-	-	-	-	- (owner requested a single Codex agent, self-review found 0 Important findings)
