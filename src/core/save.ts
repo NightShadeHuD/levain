@@ -1,5 +1,5 @@
 import { BUILDING_NAMES, DEFAULT_HYDRATION, FEED_MAX_PER_SECOND, FEED_WINDOW_MS, JOB_REQUIREMENTS, MAX_RNG_STATE, RESEARCH, RESOURCE_NAMES, SAVE_MAX_BYTES, SAVE_VERSION, VALUE_CAP, WORKER_JOBS, type ResearchName } from "./data";
-import { hasResearch } from "./research";
+import { hasResearch, treatisesUnlocked } from "./research";
 import { assertPlayableState, emptyBuildings, emptyJobs, workerCount, type GameState } from "./state";
 
 type Fields = Record<string, unknown>;
@@ -10,7 +10,8 @@ const V1_SAVE_FIELDS = ["version", "saveCounter", "lastSeenMs", "rng", "ticks", 
   "cells", "housing", "flourCap", "research", "feedTimes", "tallies"];
 const V2_SAVE_FIELDS = [...V1_SAVE_FIELDS, "jobs", "guardTarget"];
 const V3_SAVE_FIELDS = [...V2_SAVE_FIELDS, "buildings"];
-const SAVE_FIELDS = [...V3_SAVE_FIELDS, "hydration"];
+const V4_SAVE_FIELDS = [...V3_SAVE_FIELDS, "hydration"];
+const SAVE_FIELDS = [...V4_SAVE_FIELDS, "treatises"];
 const MIGRATIONS = new Map<number, Migration>([
   [1, old => {
     checkFields(old, "", V1_SAVE_FIELDS);
@@ -23,6 +24,10 @@ const MIGRATIONS = new Map<number, Migration>([
   [3, old => {
     checkFields(old, "", V3_SAVE_FIELDS);
     return { ...old, version: 4, hydration: DEFAULT_HYDRATION };
+  }],
+  [4, old => {
+    checkFields(old, "", V4_SAVE_FIELDS);
+    return { ...old, version: 5, treatises: 0 };
   }],
 ]);
 const TALLY_FIELDS = ["devotion", "thought", "valour"];
@@ -132,6 +137,7 @@ function readState(root: Fields): GameState {
     guardTarget: counter(root.guardTarget, "guardTarget"),
     buildings,
     hydration: amount(root.hydration, "hydration"),
+    treatises: counter(root.treatises, "treatises"),
     feedTimes: counterList(root.feedTimes, "feedTimes"),
     tallies: {
       devotion: amount(tallies.devotion, "tallies.devotion"),
@@ -143,6 +149,7 @@ function readState(root: Fields): GameState {
   if (state.hydration !== DEFAULT_HYDRATION && !hasResearch(state, "Hydration")) {
     throw new RangeError("hydration requires Hydration research");
   }
+  if (state.treatises > 0 && !treatisesUnlocked(state)) throw new RangeError("Treatises require every research item");
   if (workerCount(state) > state.cells) throw new RangeError("Job assignments exceed cells");
   for (const job of WORKER_JOBS) {
     const required = JOB_REQUIREMENTS[job];

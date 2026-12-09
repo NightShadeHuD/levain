@@ -5,7 +5,7 @@ import {
   SOURER_SUGAR_PER_SECOND, SOURER_TANG_PER_SECOND, STEP_SECONDS, TANG_HYDRATION_BASE, VALUE_CAP, WORKER_JOBS, type Job,
 } from "./data";
 import { applyGrowth, requestGrowth } from "./growth";
-import { hasResearch, researchMultiplier } from "./research";
+import { hasResearch, researchMultiplier, treatiseMultiplier } from "./research";
 import { assertPlayableState, workerCount, type GameState } from "./state";
 
 export function idleCells(state: GameState): number {
@@ -39,7 +39,7 @@ export function fitJobs(state: GameState): void {
   }
 }
 
-function shareSugar(state: GameState, warmth: number): void {
+function shareSugar(state: GameState, warmth: number, outputBonus: number): void {
   const { jobs, resources } = state;
   const growth = requestGrowth(state, idleCells(state), state.hydration);
   const fermenterInput = Math.min(VALUE_CAP, jobs.fermenter * FERMENTER_SUGAR_PER_SECOND * STEP_SECONDS * warmth);
@@ -52,27 +52,28 @@ function shareSugar(state: GameState, warmth: number): void {
   resources.sugar = Math.max(0, sugar - total);
   applyGrowth(state, growth, share);
   const tangMult = TANG_HYDRATION_BASE - state.hydration;
-  resources.rise = Math.min(VALUE_CAP, resources.rise + fermenterInput * share * (FERMENTER_RISE_PER_SECOND / FERMENTER_SUGAR_PER_SECOND) * state.hydration);
-  resources.tang = Math.min(VALUE_CAP, resources.tang + sourerInput * share * (SOURER_TANG_PER_SECOND / SOURER_SUGAR_PER_SECOND) * tangMult);
+  resources.rise = Math.min(VALUE_CAP, resources.rise + fermenterInput * share * (FERMENTER_RISE_PER_SECOND / FERMENTER_SUGAR_PER_SECOND) * state.hydration * outputBonus);
+  resources.tang = Math.min(VALUE_CAP, resources.tang + sourerInput * share * (SOURER_TANG_PER_SECOND / SOURER_SUGAR_PER_SECOND) * tangMult * outputBonus);
 }
 
 export function runJobsTick(state: GameState): void {
   fitJobs(state);
   const { jobs, resources } = state;
   const warmth = Math.min(VALUE_CAP, warmSpotMultiplier(state) * researchMultiplier(state, "Stretch and Fold"));
+  const outputBonus = treatiseMultiplier(state);
   const mill = 1 + state.buildings["Bran Mill"] * BUILDINGS["Bran Mill"].effect.value;
   const archive = 1 + state.buildings.Archive * BUILDINGS.Archive.effect.value;
-  resources.flour = Math.min(VALUE_CAP, resources.flour + jobs.miller * MILLER_FLOUR_PER_SECOND * STEP_SECONDS * warmth * mill);
-  const murmurs = Math.min(VALUE_CAP, jobs.ponderer * PONDERER_MURMURS_PER_SECOND * STEP_SECONDS * warmth * archive);
+  resources.flour = Math.min(VALUE_CAP, resources.flour + jobs.miller * MILLER_FLOUR_PER_SECOND * STEP_SECONDS * warmth * mill * outputBonus);
+  const murmurs = Math.min(VALUE_CAP, jobs.ponderer * PONDERER_MURMURS_PER_SECOND * STEP_SECONDS * warmth * archive * outputBonus);
   resources.murmurs = Math.min(VALUE_CAP, resources.murmurs + murmurs);
   state.tallies.thought = Math.min(VALUE_CAP, state.tallies.thought + murmurs / MURMURS_PER_THOUGHT);
 
   const enzymerInput = jobs.enzymer * ENZYMER_FLOUR_PER_SECOND * STEP_SECONDS * warmth;
   const converted = Math.min(state.resources.flour, enzymerInput);
   resources.flour -= converted;
-  resources.sugar = Math.min(VALUE_CAP, resources.sugar + converted);
+  resources.sugar = Math.min(VALUE_CAP, resources.sugar + converted * outputBonus);
 
-  shareSugar(state, warmth);
+  shareSugar(state, warmth, outputBonus);
   resources.flour = Math.min(state.flourCap, resources.flour);
   resources.sugar = Math.min(state.flourCap, resources.sugar);
 }

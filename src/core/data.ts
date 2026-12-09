@@ -8,7 +8,7 @@ export const SCIENTIFIC_START_EXPONENT = 3;
 export const VALUE_CAP = 1e300;
 export const MIN_GROWING_PRICE_FACTOR = 1.1;
 
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 export const SAVE_MAX_BYTES = 512 * 1024;
 export const MAX_RNG_STATE = 0xffff_ffff;
 export const RESOURCE_NAMES = ["flour", "sugar", "rise", "tang", "murmurs", "crackers"] as const;
@@ -109,3 +109,6 @@ export const RESEARCH_MULTIPLIERS = {
   "Stretch and Fold": 1.5, Banneton: 2, Scoring: 1.5, Lamination: 1.5,
   "Cold Proof": 1.5, "Oven Spring": 1.25,
 } as const;
+export const TREATISE_BASE = 20_000;
+export const TREATISE_FACTOR = 1.5;
+export const TREATISE_OUTPUT = 1.05;

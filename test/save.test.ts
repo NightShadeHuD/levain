@@ -71,6 +71,11 @@ test("save: every old version migrates", () => {
   priorBuildings.resources.rise = 30;
   expect(buy(priorBuildings, "Pantry")).toBe(true);
   expect(deserialise(v3)).toEqual({ ok: true, state: priorBuildings });
+  const v4 = readFileSync(new URL("./fixtures/save-v4.json", import.meta.url), "utf8");
+  const priorHydration = newGame(4);
+  priorHydration.research.push("Diastase", "Fermentation", "Hydration");
+  expect(setHydration(priorHydration, 0.8)).toBe(true);
+  expect(deserialise(v4)).toEqual({ ok: true, state: priorHydration });
   expect(deserialise('{"version":0}')).toEqual({ ok: false, problem: "version must be positive" });
 });
 
@@ -103,6 +108,7 @@ test("save: invalid types and inconsistent fields are refused", () => {
     [{ ...original, guardTarget: 1 }, /guardTarget requires Acid Wall/],
     [{ ...original, hydration: 0.73 }, /Invalid hydration setting/],
     [{ ...original, hydration: 1.2 }, /hydration requires Hydration research/],
+    [{ ...original, treatises: 1 }, /Treatises require every research item/],
     [{ ...original, research: ["Autolyse", "Autolyse"] }, /Duplicate research name/],
     [{ ...original, research: ["Autolyse"] }, /Autolyse requires Fermentation/],
     [{ ...original, unexpected: true }, /Unknown field unexpected/],

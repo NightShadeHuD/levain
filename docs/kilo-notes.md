@@ -150,3 +150,14 @@ Hydration changes growth, Rise and Tang when the research is bought. Discard tur
 19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
   6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
 ```
+
+### 2026-12-09 T-34: Treatise prices and job output
+
+Treatises open after the research catalogue is complete. Their prices use the shared formula and their compounding bonus changes job output only. Save version 5 retains the count. The bake task owns resetting it.
+
+`SUITE_TIMEOUT=15 bash tests/gates.sh --breaks-from docs/briefs/T-34.md` reported `45 tests, 45 executed, 0 failed, 0 skipped` and caught the price-factor mutation.
+
+```text
+19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
+  6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
+```

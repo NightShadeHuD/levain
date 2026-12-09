@@ -1,5 +1,5 @@
-import { canAfford } from "./cost";
-import { BUILDINGS, RESEARCH, RESEARCH_MULTIPLIERS, VALUE_CAP, type ResearchName } from "./data";
+import { canAfford, costOf } from "./cost";
+import { BUILDINGS, RESEARCH, RESEARCH_MULTIPLIERS, RESEARCH_NAMES, TREATISE_BASE, TREATISE_FACTOR, TREATISE_OUTPUT, VALUE_CAP, type ResearchName } from "./data";
 import { assertPlayableState, type GameState } from "./state";
 
 export function hasResearch(state: GameState, name: string): boolean {
@@ -23,5 +23,27 @@ export function buyResearch(state: GameState, name: ResearchName): boolean {
     const extra = BUILDINGS.Pantry.effect.value * state.buildings.Pantry * (researchMultiplier(state, name) - 1);
     state.flourCap = Math.min(VALUE_CAP, state.flourCap + extra);
   }
+  return true;
+}
+
+export function treatisesUnlocked(state: GameState): boolean {
+  return RESEARCH_NAMES.every(name => hasResearch(state, name));
+}
+
+export function treatiseCost(state: GameState): number | null {
+  return costOf(TREATISE_BASE, TREATISE_FACTOR, state.treatises);
+}
+
+export function treatiseMultiplier(state: GameState): number {
+  return Math.min(VALUE_CAP, TREATISE_OUTPUT ** state.treatises);
+}
+
+export function buyTreatise(state: GameState): boolean {
+  assertPlayableState(state);
+  if (!treatisesUnlocked(state)) return false;
+  const price = treatiseCost(state);
+  if (price === null || !canAfford(state.resources.murmurs, price)) return false;
+  state.resources.murmurs -= price;
+  state.treatises += 1;
   return true;
 }

@@ -19,6 +19,7 @@ export interface GameState {
   guardTarget: number;
   buildings: Record<BuildingName, number>;
   hydration: number;
+  treatises: number;
   feedTimes: number[];
   tallies: { devotion: number; thought: number; valour: number };
 }
@@ -53,6 +54,7 @@ export function newGame(seed: number): GameState {
     guardTarget: 0,
     buildings: emptyBuildings(),
     hydration: DEFAULT_HYDRATION,
+    treatises: 0,
     feedTimes: [],
     tallies: { devotion: 0, thought: 0, valour: 0 },
   };
@@ -83,6 +85,7 @@ export function assertPlayableState(state: GameState): void {
       || Math.round(hydration * HYDRATION_SCALE) / HYDRATION_SCALE !== hydration) {
     throw new RangeError("Invalid hydration setting");
   }
+  if (!Number.isSafeInteger(state.treatises) || state.treatises < 0) throw new RangeError("Invalid Treatise count");
 
   if (state.cells > state.housing) throw new RangeError("cells exceed housing");
   if (state.resources.flour > state.flourCap || state.resources.sugar > state.flourCap) {

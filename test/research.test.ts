@@ -2,7 +2,8 @@ import { expect, test } from "vitest";
 import { buy } from "../src/core/buildings";
 import { RESEARCH_NAMES } from "../src/core/data";
 import { assign } from "../src/core/jobs";
-import { buyResearch, hasResearch, researchMultiplier } from "../src/core/research";
+import { buyResearch, buyTreatise, hasResearch, researchMultiplier, treatiseCost, treatiseMultiplier } from "../src/core/research";
+import { deserialise, serialise } from "../src/core/save";
 import { newGame } from "../src/core/state";
 import { step } from "../src/core/step";
 
@@ -48,4 +49,29 @@ test("research: purchased effects reach job rates and Pantry capacity", () => {
   expect(researchMultiplier(state, "Lamination")).toBe(1.5);
   expect(researchMultiplier(state, "Cold Proof")).toBe(1.5);
   expect(researchMultiplier(state, "Oven Spring")).toBe(1.25);
+});
+
+test("research: Treatises open after every research", () => {
+  const state = newGame(1);
+  state.research = RESEARCH_NAMES.filter(name => name !== "Oven Spring");
+  state.resources.murmurs = 1_000_000;
+  const locked = structuredClone(state);
+  expect(buyTreatise(state)).toBe(false);
+  expect(state).toEqual(locked);
+
+  expect(buyResearch(state, "Oven Spring")).toBe(true);
+  state.resources.murmurs = 50_000;
+  expect(treatiseCost(state)).toBe(20_000);
+  expect(buyTreatise(state)).toBe(true);
+  expect(state.resources.murmurs).toBe(30_000);
+  expect(treatiseCost(state)).toBe(30_000);
+  expect(buyTreatise(state)).toBe(true);
+  expect(state.resources.murmurs).toBe(0);
+  expect(treatiseCost(state)).toBe(45_000);
+  expect(buyTreatise(state)).toBe(false);
+  expect(treatiseMultiplier(state)).toBeCloseTo(1.1025, 12);
+  expect(assign(state, "miller", 1)).toBe(true);
+  step(state, 0.1);
+  expect(state.resources.flour).toBeCloseTo(0.06615, 12);
+  expect(deserialise(serialise(state))).toEqual({ ok: true, state });
 });
