@@ -1,5 +1,6 @@
-import { BUILDING_NAMES, DEFAULT_HYDRATION, FEED_MAX_PER_SECOND, FEED_WINDOW_MS, JOB_REQUIREMENTS, MAX_RNG_STATE, RESEARCH, RESOURCE_NAMES, SAVE_MAX_BYTES, SAVE_VERSION, VALUE_CAP, WORKER_JOBS, type ResearchName } from "./data";
+import { BUILDING_NAMES, DEFAULT_HYDRATION, FEED_MAX_PER_SECOND, FEED_WINDOW_MS, JOB_REQUIREMENTS, MAX_RNG_STATE, RESEARCH, RESOURCE_NAMES, SAVE_MAX_BYTES, SAVE_VERSION, STARTING_TABS, TABS, VALUE_CAP, WORKER_JOBS, type ResearchName, type Tab } from "./data";
 import { hasResearch, treatisesUnlocked } from "./research";
+import { updateReveal } from "./reveal";
 import { assertPlayableState, emptyBuildings, emptyJobs, workerCount, type GameState } from "./state";
 
 type Fields = Record<string, unknown>;
@@ -11,7 +12,8 @@ const V1_SAVE_FIELDS = ["version", "saveCounter", "lastSeenMs", "rng", "ticks", 
 const V2_SAVE_FIELDS = [...V1_SAVE_FIELDS, "jobs", "guardTarget"];
 const V3_SAVE_FIELDS = [...V2_SAVE_FIELDS, "buildings"];
 const V4_SAVE_FIELDS = [...V3_SAVE_FIELDS, "hydration"];
-const SAVE_FIELDS = [...V4_SAVE_FIELDS, "treatises"];
+const V5_SAVE_FIELDS = [...V4_SAVE_FIELDS, "treatises"];
+const SAVE_FIELDS = [...V5_SAVE_FIELDS, "peakFlour", "murmursEver", "revealed"];
 const MIGRATIONS = new Map<number, Migration>([
   [1, old => {
     checkFields(old, "", V1_SAVE_FIELDS);
@@ -28,6 +30,12 @@ const MIGRATIONS = new Map<number, Migration>([
   [4, old => {
     checkFields(old, "", V4_SAVE_FIELDS);
     return { ...old, version: 5, treatises: 0 };
+  }],
+  [5, old => {
+    checkFields(old, "", V5_SAVE_FIELDS);
+    const resources = object(old.resources, "resources");
+    return { ...old, version: 6, peakFlour: resources.flour,
+      murmursEver: resources.murmurs, revealed: [...STARTING_TABS] };
   }],
 ]);
 const TALLY_FIELDS = ["devotion", "thought", "valour"];
@@ -93,6 +101,18 @@ function readResearch(value: unknown): string[] {
   return [...seen];
 }
 
+function readRevealed(value: unknown): Tab[] {
+  if (!Array.isArray(value) || value.length > TABS.length) throw new TypeError("revealed must be a list of tabs");
+  const revealed = new Set<Tab>();
+  for (const tab of value) {
+    if (!TABS.includes(tab)) throw new TypeError("revealed contains an unknown tab");
+    if (revealed.has(tab)) throw new TypeError("revealed contains a duplicate tab");
+    revealed.add(tab);
+  }
+  if (!STARTING_TABS.every(tab => revealed.has(tab))) throw new TypeError("revealed is missing a starting tab");
+  return [...revealed];
+}
+
 function readVersion(root: Fields): number {
   if (!Object.hasOwn(root, "version")) throw new TypeError("Missing version field");
   const version = counter(root.version, "version");
@@ -138,6 +158,9 @@ function readState(root: Fields): GameState {
     buildings,
     hydration: amount(root.hydration, "hydration"),
     treatises: counter(root.treatises, "treatises"),
+    peakFlour: amount(root.peakFlour, "peakFlour"),
+    murmursEver: amount(root.murmursEver, "murmursEver"),
+    revealed: readRevealed(root.revealed),
     feedTimes: counterList(root.feedTimes, "feedTimes"),
     tallies: {
       devotion: amount(tallies.devotion, "tallies.devotion"),
@@ -193,6 +216,7 @@ export function deserialise(text: string): LoadResult {
     }
     let root = object(parsed, "Save");
     let version = readVersion(root);
+    const originalVersion = version;
     while (version < SAVE_VERSION) {
       const migrate = MIGRATIONS.get(version);
       if (!migrate) throw new RangeError(`No migration from save version ${version}`);
@@ -200,7 +224,9 @@ export function deserialise(text: string): LoadResult {
       if (root.version !== version + 1) throw new RangeError(`Invalid migration from save version ${version}`);
       version += 1;
     }
-    return { ok: true, state: readState(root) };
+    const state = readState(root);
+    if (originalVersion < 6) updateReveal(state);
+    return { ok: true, state };
   } catch (error) {
     return failure(error);
   }

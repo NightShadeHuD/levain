@@ -2,6 +2,7 @@ import { AUTOLYSE_MULTIPLIER, AUTOLYSE_RESEARCH, DISCARD_PERCENTS, FEED_FLOUR, F
 import { idleCells } from "./jobs";
 import { assertPlayableState, type GameState } from "./state";
 import { hasResearch } from "./research";
+import { recordFlour } from "./reveal";
 
 export function feed(state: GameState, nowMilliseconds: number): boolean {
   assertPlayableState(state);
@@ -20,6 +21,7 @@ export function feed(state: GameState, nowMilliseconds: number): boolean {
   recent.push(nowMilliseconds);
   state.feedTimes = recent;
   state.resources.flour = flour;
+  recordFlour(state, flour);
   state.tallies.devotion = Math.min(VALUE_CAP, state.tallies.devotion + 1);
   return true;
 }

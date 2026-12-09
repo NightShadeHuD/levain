@@ -1,5 +1,6 @@
 import { MAX_ADVANCE_SECONDS, MICROS_PER_SECOND, STEP_MICROS } from "./data";
 import { runJobsTick } from "./jobs";
+import { updateReveal } from "./reveal";
 import { assertPlayableState, type GameState } from "./state";
 
 export function batchSeconds(state: GameState): number {
@@ -20,4 +21,5 @@ export function step(state: GameState, seconds: number): void {
     state.ticks += 1;
   }
   state.carryMicros = elapsed % STEP_MICROS;
+  updateReveal(state);
 }

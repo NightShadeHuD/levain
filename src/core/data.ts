@@ -8,7 +8,7 @@ export const SCIENTIFIC_START_EXPONENT = 3;
 export const VALUE_CAP = 1e300;
 export const MIN_GROWING_PRICE_FACTOR = 1.1;
 
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 export const SAVE_MAX_BYTES = 512 * 1024;
 export const MAX_RNG_STATE = 0xffff_ffff;
 export const RESOURCE_NAMES = ["flour", "sugar", "rise", "tang", "murmurs", "crackers"] as const;
@@ -112,3 +112,13 @@ export const RESEARCH_MULTIPLIERS = {
 export const TREATISE_BASE = 20_000;
 export const TREATISE_FACTOR = 1.5;
 export const TREATISE_OUTPUT = 1.05;
+
+export const TABS = ["Jar", "Work", "Build", "Murmurs", "Fridge", "Bake", "Heritage", "Trials",
+  "Strains", "Bakery", "Chronicle", "Crumb Shots", "Settings"] as const;
+export type Tab = typeof TABS[number];
+export const STARTING_TABS: readonly Tab[] = ["Jar", "Settings"];
+export const WORK_REVEAL_FLOUR = 25;
+export const MURMURS_REVEAL_TOTAL = 1;
+export const RESEARCH_TABS: Partial<Record<string, Tab>> = {
+  Fermentation: "Build", "Acid Wall": "Fridge", "Writing in Foam": "Chronicle",
+};

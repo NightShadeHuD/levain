@@ -4,6 +4,7 @@ import { feed, setHydration } from "../src/core/actions";
 import { buy } from "../src/core/buildings";
 import { SAVE_MAX_BYTES, SAVE_VERSION } from "../src/core/data";
 import { nextFloat } from "../src/core/rng";
+import { updateReveal } from "../src/core/reveal";
 import { deserialise, exportText, importText, serialise } from "../src/core/save";
 import { newGame } from "../src/core/state";
 import { step } from "../src/core/step";
@@ -62,6 +63,7 @@ test("save: every old version migrates", () => {
   priorJobs.ticks = 250;
   priorJobs.carryMicros = 50000;
   priorJobs.resources.flour = 20;
+  priorJobs.peakFlour = 20;
   priorJobs.jobs.miller = 2;
   priorJobs.jobs.ponderer = 1;
   expect(deserialise(v2)).toEqual({ ok: true, state: priorJobs });
@@ -70,12 +72,23 @@ test("save: every old version migrates", () => {
   priorBuildings.research.push("Diastase", "Fermentation");
   priorBuildings.resources.rise = 30;
   expect(buy(priorBuildings, "Pantry")).toBe(true);
+  updateReveal(priorBuildings);
   expect(deserialise(v3)).toEqual({ ok: true, state: priorBuildings });
   const v4 = readFileSync(new URL("./fixtures/save-v4.json", import.meta.url), "utf8");
   const priorHydration = newGame(4);
   priorHydration.research.push("Diastase", "Fermentation", "Hydration");
   expect(setHydration(priorHydration, 0.8)).toBe(true);
+  updateReveal(priorHydration);
   expect(deserialise(v4)).toEqual({ ok: true, state: priorHydration });
+  const v5 = readFileSync(new URL("./fixtures/save-v5.json", import.meta.url), "utf8");
+  const priorReveal = newGame(5);
+  priorReveal.research.push("Diastase", "Fermentation");
+  priorReveal.resources.flour = 25;
+  priorReveal.resources.murmurs = 1;
+  priorReveal.peakFlour = 25;
+  priorReveal.murmursEver = 1;
+  priorReveal.revealed.push("Work", "Murmurs", "Build");
+  expect(deserialise(v5)).toEqual({ ok: true, state: priorReveal });
   expect(deserialise('{"version":0}')).toEqual({ ok: false, problem: "version must be positive" });
 });
 
@@ -109,6 +122,7 @@ test("save: invalid types and inconsistent fields are refused", () => {
     [{ ...original, hydration: 0.73 }, /Invalid hydration setting/],
     [{ ...original, hydration: 1.2 }, /hydration requires Hydration research/],
     [{ ...original, treatises: 1 }, /Treatises require every research item/],
+    [{ ...original, revealed: ["Jar", "Other"] }, /unknown tab/],
     [{ ...original, research: ["Autolyse", "Autolyse"] }, /Duplicate research name/],
     [{ ...original, research: ["Autolyse"] }, /Autolyse requires Fermentation/],
     [{ ...original, unexpected: true }, /Unknown field unexpected/],

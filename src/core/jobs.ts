@@ -6,6 +6,7 @@ import {
 } from "./data";
 import { applyGrowth, requestGrowth } from "./growth";
 import { hasResearch, researchMultiplier, treatiseMultiplier } from "./research";
+import { recordFlour, recordMurmurs } from "./reveal";
 import { assertPlayableState, workerCount, type GameState } from "./state";
 
 export function idleCells(state: GameState): number {
@@ -64,8 +65,10 @@ export function runJobsTick(state: GameState): void {
   const mill = 1 + state.buildings["Bran Mill"] * BUILDINGS["Bran Mill"].effect.value;
   const archive = 1 + state.buildings.Archive * BUILDINGS.Archive.effect.value;
   resources.flour = Math.min(VALUE_CAP, resources.flour + jobs.miller * MILLER_FLOUR_PER_SECOND * STEP_SECONDS * warmth * mill * outputBonus);
+  recordFlour(state, Math.min(resources.flour, state.flourCap));
   const murmurs = Math.min(VALUE_CAP, jobs.ponderer * PONDERER_MURMURS_PER_SECOND * STEP_SECONDS * warmth * archive * outputBonus);
   resources.murmurs = Math.min(VALUE_CAP, resources.murmurs + murmurs);
+  recordMurmurs(state, murmurs);
   state.tallies.thought = Math.min(VALUE_CAP, state.tallies.thought + murmurs / MURMURS_PER_THOUGHT);
 
   const enzymerInput = jobs.enzymer * ENZYMER_FLOUR_PER_SECOND * STEP_SECONDS * warmth;

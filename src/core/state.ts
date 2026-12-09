@@ -1,4 +1,4 @@
-import { BUILDING_NAMES, DEFAULT_HYDRATION, FEED_MAX_PER_SECOND, HYDRATION_SCALE, MAX_HYDRATION, MIN_HYDRATION, RESOURCE_NAMES, SAVE_VERSION, STARTING_CELLS, STARTING_FLOUR_CAP, STEP_MICROS, VALUE_CAP, WORKER_JOBS, type BuildingName, type WorkerJob } from "./data";
+import { BUILDING_NAMES, DEFAULT_HYDRATION, FEED_MAX_PER_SECOND, HYDRATION_SCALE, MAX_HYDRATION, MIN_HYDRATION, RESOURCE_NAMES, SAVE_VERSION, STARTING_CELLS, STARTING_FLOUR_CAP, STARTING_TABS, STEP_MICROS, VALUE_CAP, WORKER_JOBS, type BuildingName, type Tab, type WorkerJob } from "./data";
 import { makeRng, type Rng } from "./rng";
 
 export type ResourceName = typeof RESOURCE_NAMES[number];
@@ -20,6 +20,9 @@ export interface GameState {
   buildings: Record<BuildingName, number>;
   hydration: number;
   treatises: number;
+  peakFlour: number;
+  murmursEver: number;
+  revealed: Tab[];
   feedTimes: number[];
   tallies: { devotion: number; thought: number; valour: number };
 }
@@ -55,6 +58,9 @@ export function newGame(seed: number): GameState {
     buildings: emptyBuildings(),
     hydration: DEFAULT_HYDRATION,
     treatises: 0,
+    peakFlour: 0,
+    murmursEver: 0,
+    revealed: [...STARTING_TABS],
     feedTimes: [],
     tallies: { devotion: 0, thought: 0, valour: 0 },
   };
@@ -86,6 +92,8 @@ export function assertPlayableState(state: GameState): void {
     throw new RangeError("Invalid hydration setting");
   }
   if (!Number.isSafeInteger(state.treatises) || state.treatises < 0) throw new RangeError("Invalid Treatise count");
+  assertAmount(state.peakFlour, "peakFlour");
+  assertAmount(state.murmursEver, "murmursEver");
 
   if (state.cells > state.housing) throw new RangeError("cells exceed housing");
   if (state.resources.flour > state.flourCap || state.resources.sugar > state.flourCap) {

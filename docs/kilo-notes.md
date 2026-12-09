@@ -161,3 +161,14 @@ Treatises open after the research catalogue is complete. Their prices use the sh
 19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
   6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
 ```
+
+### 2026-12-09 T-9: reveal tabs from actions and production
+
+Five feeds reveal Work. Murmurs follows the first unit produced. Research reveals Build, Chronicle and Fridge at purchase. The core records peak flour before Enzymers spend it, and opened tabs remain in the version 6 save. Earlier saves can recover only the research and resource evidence they kept.
+
+`SUITE_TIMEOUT=15 bash tests/gates.sh --breaks-from docs/briefs/T-9.md` reported `46 tests, 46 executed, 0 failed, 0 skipped` and caught the always-visible mutation.
+
+```text
+19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
+  6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
+```
