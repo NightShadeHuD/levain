@@ -23,19 +23,19 @@ finding**: say so, do not reconcile it silently.
 ## 3. Current state
 
 ```
-REVISION:   T-3 done at cdf0471, 2026-12-09
-SUITE:      24 passed, 0 failed, 0 skipped (tracked floor 24)
-GATES:      19 of 25 passed, 6 unconfigured, all 8 T-3 breaks caught. See SPEC §5 for the command.
+REVISION:   T-4 done at ce6aa35, 2026-12-09
+SUITE:      30 passed, 0 failed, 0 skipped (tracked floor 30)
+GATES:      19 of 25 passed, 6 unconfigured, all 6 T-4 breaks caught. See SPEC §5 for the command.
 CREW:       Codex builds and self-reviews. Record the review in the crew log.
-NEXT:       T-4 (save codec). Brief docs/briefs/T-4.md.
-NOT DONE:   T-4 and the later rows in the plan. No page loop or persistent storage yet.
+NEXT:       T-5 (cells, growth and housing). Brief docs/briefs/T-5.md.
+NOT DONE:   T-5 and the later rows in the plan. No page loop or browser storage yet.
 ```
 
 ## 4. Next action
 
 ```
-T-4: revise docs/briefs/T-4.md to cover the actual T-3 state, bounded imports, cross-field validation and a saved time high-water mark.
-Keep browser storage with the later writer task. Review the codec against the revised brief, run the full gates with its breaks, then commit.
+T-5: add per-tick growth requests and debits. Bound requested cells by remaining housing after converting the growth rate to a per-tick amount.
+Retain the sugar request for T-6 sharing and test the last fraction of a cell before the housing cap.
 Safety: keep the existing tests and floor protection. Every configured gate must reach a verdict.
 ```
 
