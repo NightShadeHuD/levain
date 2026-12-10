@@ -336,3 +336,16 @@ Chrome showed Memory at 15 and then 20.25 Mother. I selected Diastase and Fermen
 19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
   6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
 ```
+
+### 2026-12-09 T-19: earn, equip and keep heirloom strains
+
+Monarchs drop seeded strains. Active strains change production and guard stats. Active and keepsake strains carry into the next bake, and shelf strains turn into spores. Version 13 saves include inventory, rerolls, and Monarch grudges. The Fridge announces a drop and reports when the shelf was full. The full Strains controls are scheduled for T-25.
+
+The first Luna scaffold used six tiers and left the build incomplete. The first local Qwen draft also changed the odds and slot rules. A narrower local request produced the exact tier table in 211 output tokens. Codex used that table, completed the integration, and checked the seeded draw order, inventory limits, save migration and bake carryover against the brief.
+
+`SUITE_TIMEOUT=15 PLANTED_SECONDS=full bash tests/gates.sh --breaks-from docs/briefs/T-19.md` reported `131 tests, 131 executed, 0 failed, 0 skipped` and caught all seven named regressions. `npm run sim` printed `pacing: all targets met`.
+
+```text
+19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
+  6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
+```

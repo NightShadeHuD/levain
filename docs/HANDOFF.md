@@ -23,21 +23,20 @@ finding**: say so, do not reconcile it silently.
 ## 3. Current state
 
 ```
-REVISION:   T-18 done at 714b6ce, 2026-12-09
-SUITE:      121 passed, 0 failed, 0 skipped (tracked floor 121)
-GATES:      19 of 25 passed, 6 unconfigured, both T-18 breaks caught. See SPEC §5 for the commands and pacing measurements.
-CREW:       Owner requested local builders. Codex writes briefs, reviews changes and runs the gates.
-NEXT:       T-19 (heirloom strains). Write its brief before coding.
-NOT DONE:   T-19 and later rows.
+REVISION:   T-19 done at f57269f, 2026-12-09
+SUITE:      131 passed, 0 failed, 0 skipped (tracked floor 131)
+GATES:      19 of 25 passed, 6 unconfigured, 7 T-19 breaks caught. SPEC §5 records the commands and simulation.
+CREW:       Low-effort GPT-6 Luna and local Qwen supplied drafts. Codex checked and integrated the accepted code.
+NEXT:       T-33 (Forays and Monarch dialogue). Write its brief before coding.
+NOT DONE:   T-33 and later rows. The Strains controls belong to T-25.
 ```
 
 ## 4. Next action
 
 ```
-T-19: build seeded Monarch drops, bonuses, strain slots, keepsakes, scrap and reroll.
-Ollama is installed. Its default model cache was empty and no server was listening when checked.
-Use a local model once its weights are available. Review the strain save and bake transition against their tests.
-Safety: keep the existing tests and floor protection. Every configured gate must reach a verdict.
+T-33: add Forays and the eight Monarchs' dialogue and grudge display.
+Reuse the Fridge combat owner and T-19's seeded strain drops. Cover resuming a saved Foray, defeat, and baking.
+Ollama has qwen2.5-coder:14b. Give local Qwen and low-effort Luna bounded work. Codex verifies the result.
 ```
 
 Work rules for every task:
