@@ -23,20 +23,20 @@ finding**: say so, do not reconcile it silently.
 ## 3. Current state
 
 ```
-REVISION:   T-19 done at f57269f, 2026-12-09
-SUITE:      131 passed, 0 failed, 0 skipped (tracked floor 131)
-GATES:      19 of 25 passed, 6 unconfigured, 7 T-19 breaks caught. SPEC §5 records the commands and simulation.
-CREW:       Low-effort GPT-6 Luna and local Qwen supplied drafts. Codex checked and integrated the accepted code.
-NEXT:       T-33 (Forays and Monarch dialogue). Write its brief before coding.
-NOT DONE:   T-33 and later rows. The Strains controls belong to T-25.
+REVISION:   T-33 done at 22c388c, 2026-12-09
+SUITE:      138 passed, 0 failed, 0 skipped (tracked floor 138)
+GATES:      19 of 25 passed, 6 unconfigured, 6 T-33 breaks caught. SPEC §5 records the commands and simulation.
+CREW:       Low-effort GPT-6 Luna drafted the Foray save fields. Local Qwen supplied lines. Codex integrated and verified both.
+NEXT:       T-36 (next goal, raisins, splits and bake advisor). Write its brief before coding.
+NOT DONE:   T-36 and later rows. The Strains controls belong to T-25.
 ```
 
 ## 4. Next action
 
 ```
-T-33: add Forays and the eight Monarchs' dialogue and grudge display.
-Reuse the Fridge combat owner and T-19's seeded strain drops. Cover resuming a saved Foray, defeat, and baking.
-Ollama has qwen2.5-coder:14b. Give local Qwen and low-effort Luna bounded work. Codex verifies the result.
+T-36 covers the next-goal line, raisins, splits and the bake advisor in design §18.
+Read its row and tests first. Write the brief and split the work into small pieces before coding.
+Local Qwen can draft a small table or helper. Codex verifies its output and runs the full gates.
 ```
 
 Work rules for every task:

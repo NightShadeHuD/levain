@@ -349,3 +349,16 @@ The first Luna scaffold used six tiers and left the build incomplete. The first 
 19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
   6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
 ```
+
+### 2026-12-09 T-33: send Forays and meet the Mold Monarchs
+
+Cartography opens Forays to shelves cleared in the current batch. A Foray fights the first five ordinary jars at triple loot and keeps the frontier parked. A loss releases the surviving guards and leaves the frontier's morale alone. Version 14 saves a running Foray. The Fridge shows the eight Monarchs' names, their dialogue and the grudges they still hold.
+
+Luna drafted the Foray save fields. Codex fixed how the early migrations constructed the old Fridge shape, then completed the combat and controls. Local Qwen drafted the dialogue in 544 output tokens. Two Lord Rhizopus lines made the final copy. The first full run exposed an incorrect Valour expectation in the new test. The corrected test checks five jars at the normal per-jar Valour.
+
+`SUITE_TIMEOUT=15 PLANTED_SECONDS=full bash tests/gates.sh --breaks-from docs/briefs/T-33.md` reported `138 tests, 138 executed, 0 failed, 0 skipped` and caught six named regressions. The follow-up assertion checks that the Foray controls disappear while the trip runs. `npm run sim` printed `pacing: all targets met`.
+
+```text
+19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
+  6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
+```

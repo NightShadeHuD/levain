@@ -392,8 +392,12 @@ test("fridge: send a Foray and read the named Monarch grudge", () => {
   target.value = "3";
   target.dispatchEvent(new Event("input"));
   expect(app.querySelector('[title="30 Crackers"]')?.textContent).toBe("30 Crackers");
-  control(app, "Send a foray").click();
+  const send = control(app, "Send a foray");
+  const options = send.closest("div")!;
+  expect(options.hidden).toBe(false);
+  send.click();
   expect(app.querySelector("h3")?.textContent).toBe("Foray to shelf 3 · Jar 1 of 5");
+  expect(options.hidden).toBe(true);
   expect(state.resources.crackers).toBe(0);
   for (let jar = 1; jar <= 5; jar += 1) {
     state.fridge.foray!.moldHp = 0.1;
@@ -402,6 +406,7 @@ test("fridge: send a Foray and read the named Monarch grudge", () => {
   game.advance(0.1);
   expect(app.textContent).toContain("I thought I had a little more time.");
   expect(state.permanent.monarchGrudges[0]).toBe(false);
+  expect(options.hidden).toBe(false);
 });
 
 test("strains: a full shelf drop is announced in the Fridge", () => {
