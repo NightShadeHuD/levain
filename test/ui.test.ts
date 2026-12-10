@@ -615,6 +615,112 @@ test("bake: confirmation creates one loaf and returns to the Jar", () => {
   expect(app.textContent).toContain("Latest on the rack: size 10 Boule.");
 });
 
+function risingGame(saveSucceeds: boolean) {
+  const app = root();
+  const state = newGame(1);
+  state.research.push("Diastase", "Fermentation", "Symbiosis", "Acid Wall");
+  state.revealed.push("Fridge");
+  state.revealed.push("Bake");
+  state.bestShelf = 10;
+  state.flavor = 250;
+  Object.assign(state.fridge, { shelf: 11, bankedMother: 30 });
+  const brush = { fillStyle: "", imageSmoothingEnabled: true, fillRect: vi.fn() };
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(brush as unknown as CanvasRenderingContext2D);
+  vi.spyOn(performance, "now").mockReturnValue(1000);
+  const commitBake = vi.fn((next: typeof state) => {
+    if (saveSucceeds) game.accept(next);
+    return saveSucceeds;
+  });
+  const game = mountGame(app, { state, now: () => 1000, commitBake, sceneMode: () => ({ hidden: false, reduced: false }) });
+  control(app, "Bake").click();
+  return { app, state, brush, game, commitBake, skip: control(app, "Skip the Great Rising") };
+}
+
+test("scene: a committed bake can be skipped with the keyboard while the batch clock runs", () => {
+  const { app, brush, game, commitBake, skip } = risingGame(true);
+  expect(skip.hidden).toBe(true);
+  control(app, "Bake this batch").click();
+  expect(skip.hidden).toBe(true);
+  control(app, "Confirm bake").click();
+  expect(commitBake).toHaveBeenCalledTimes(1);
+  expect(skip.hidden).toBe(false);
+  expect(skip.type).toBe("button");
+  expect(skip.tabIndex).toBe(0);
+  expect(document.activeElement).toBe(skip);
+  brush.fillRect.mockClear();
+  game.sceneFrame(1000);
+  expect(brush.fillRect).toHaveBeenCalledWith(22, 59, 105, 128);
+  const before = game.snapshot().ticks;
+  game.advance(1);
+  expect(game.snapshot().ticks).toBe(before + 10);
+  const baked = exportText(game.snapshot());
+  // A browser activation of a native focused button dispatches click with detail 0 for keyboard input.
+  vi.stubGlobal("MouseEvent", browser.MouseEvent);
+  skip.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+  expect(skip.hidden).toBe(true);
+  expect(document.activeElement).toBe(control(app, "Jar"));
+  brush.fillRect.mockClear();
+  game.sceneFrame(1100);
+  expect(brush.fillRect).toHaveBeenCalledWith(54, 71, 84, 13);
+  expect(brush.fillRect).not.toHaveBeenCalledWith(22, 59, 105, 128);
+  expect(exportText(game.snapshot())).toBe(baked);
+  expect(commitBake).toHaveBeenCalledTimes(1);
+});
+
+test("scene: a failed bake save leaves the oven dark and the batch intact", () => {
+  const { app, state, brush, game, commitBake, skip } = risingGame(false);
+  const before = exportText(state);
+  control(app, "Bake this batch").click();
+  control(app, "Confirm bake").click();
+  expect(commitBake).toHaveBeenCalledTimes(1);
+  expect(skip.hidden).toBe(true);
+  expect(app.textContent).toContain("The bake could not be saved.");
+  brush.fillRect.mockClear();
+  game.sceneFrame(1000);
+  expect(brush.fillRect).toHaveBeenCalledWith(54, 71, 84, 13);
+  expect(brush.fillRect).not.toHaveBeenCalledWith(22, 59, 105, 128);
+  expect(exportText(game.snapshot())).toBe(before);
+});
+
+test("scene: the Fridge tab changes the canvas and shows the speaking Monarch beside it", () => {
+  const app = root();
+  const state = newGame(1);
+  state.revealed.push("Fridge");
+  Object.assign(state.fridge, { shelf: 5, jar: 10, moldHp: 9 });
+  const brush = { fillStyle: "", imageSmoothingEnabled: true, fillRect: vi.fn() };
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(brush as unknown as CanvasRenderingContext2D);
+  const game = mountGame(app, { state, now: () => 1000 });
+  const quote = app.querySelector<HTMLElement>(".scene blockquote")!;
+  expect(quote.hidden).toBe(true);
+  control(app, "Fridge").click();
+  expect(quote.hidden).toBe(false);
+  expect(quote.textContent).toContain("Baron Penicillin the Patient · “");
+  expect(app.querySelector('progress[aria-label="Mold HP"]')?.getAttribute("aria-valuetext")).toMatch(/^9 \/ /);
+  brush.fillRect.mockClear();
+  game.sceneFrame(100);
+  expect(brush.fillRect).toHaveBeenCalledWith(8, 11, 176, 226);
+  control(app, "Jar").click();
+  expect(quote.hidden).toBe(true);
+  brush.fillRect.mockClear();
+  game.sceneFrame(200);
+  expect(brush.fillRect).toHaveBeenCalledWith(54, 71, 84, 13);
+  expect(brush.fillRect).not.toHaveBeenCalledWith(8, 11, 176, 226);
+});
+
+test("scene: without a canvas the Fridge still presents the Monarch's dialogue", () => {
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+  const app = root();
+  const state = newGame(1);
+  state.revealed.push("Fridge");
+  Object.assign(state.fridge, { shelf: 5, jar: 10, moldHp: 9 });
+  mountGame(app, { state, now: () => 1000 });
+  control(app, "Fridge").click();
+  const dialogue = app.querySelector<HTMLElement>("[role=tabpanel] blockquote")!;
+  expect(dialogue.hidden).toBe(false);
+  expect(dialogue.textContent).toContain("Baron Penicillin the Patient · “");
+  expect(app.querySelector('progress[aria-label="Mold HP"]')?.getAttribute("aria-valuetext")).toMatch(/^9 \/ /);
+});
+
 test("heritage: the page quotes the exact price before spending Mother", () => {
   const app = root();
   const state = newGame(1);

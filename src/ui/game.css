@@ -27,6 +27,8 @@ body { margin: 0; }
 .scene canvas { display: block; inline-size: min(100%, var(--jar-width)); block-size: auto; image-rendering: pixelated; }
 .scene canvas[hidden] { display: none; }
 .scene-fallback { padding: var(--space-lg); }
+.scene-dialogue { margin: 0; padding: var(--space-sm); overflow-wrap: anywhere; }
+.scene-skip { margin-block: var(--space-sm); }
 
 .tabs { display: flex; flex-wrap: wrap; gap: var(--space-xxs); padding-block-end: var(--space-sm); border-block-end: 1px solid var(--line); }
 .panel { padding-block: var(--space-lg); }

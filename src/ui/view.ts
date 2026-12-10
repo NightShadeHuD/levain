@@ -11,8 +11,8 @@ import {
 } from "../core/data";
 import { projectedDoctrine } from "../core/doctrine";
 import { formatAmount, formatCost, type NumberStyle } from "../core/format";
-import { buyGear, clearedShelf, encounterStats, forayCost, gearCost, mayBake, mayOverrideMorale, mayStartForay,
-  moldStats, monarchIndex, moraleAllows, overrideMorale, proposedSquad, startForay } from "../core/fridge";
+import { buyGear, clearedShelf, forayCost, gearCost, mayBake, mayOverrideMorale, mayStartForay,
+  moraleAllows, overrideMorale, proposedSquad, startForay } from "../core/fridge";
 import { buyHeritage, heritageBonus, heritageCost, heritageUnlocked, retainedResearch } from "../core/heritage";
 import { assign, idleCells } from "../core/jobs";
 import { claimRaisin } from "../core/raisins";
@@ -23,7 +23,7 @@ import type { GameState, ResourceName } from "../core/state";
 import { bakeAdvisor, latestSplit } from "../core/splits";
 import { step } from "../core/step";
 import type { Access } from "./progress";
-import { JAR_HEIGHT, JAR_WIDTH, jarTimeline, makeJarPainter } from "./scene";
+import { fridgeEncounter, JAR_HEIGHT, JAR_WIDTH, jarTimeline, makeJarPainter } from "./scene";
 import { appearanceLabels, buildingBenefits, heritageEffectLabels, jobDescriptions, jobLabels, researchBenefits,
   resourceLabels, resourceSources, tabLabels, text } from "./text";
 
@@ -93,6 +93,16 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
     canvas.hidden = true;
     scene.append(element("p", text.noCanvas, "scene-fallback"));
   }
+  const monarchDialogue = element("blockquote", undefined, "scene-dialogue");
+  monarchDialogue.hidden = true;
+  const skipRising = element("button", text.skipRising, "scene-skip");
+  skipRising.type = "button";
+  skipRising.hidden = true;
+  skipRising.addEventListener("click", () => {
+    timeline?.skipRising();
+    render();
+  });
+  if (timeline) scene.append(monarchDialogue, skipRising);
   const controls = element("div", undefined, "game-controls");
   const returnCard = element("section", undefined, "return-card");
   const returnTitle = element("h2", text.returnTitle);
@@ -496,7 +506,6 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
     const banked = element("p");
     const strainDrop = element("p");
     strainDrop.setAttribute("role", "status");
-    const arrival = element("p");
     const result = element("p");
     result.setAttribute("role", "status");
     const grudges = element("p");
@@ -523,14 +532,13 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
     watch(() => {
       const { fridge, guardTarget } = state;
       const { foray, monarchResult } = fridge;
-      const enemy = foray ? moldStats(foray.shelf, foray.jar) : encounterStats(state);
-      const index = foray || fridge.moldHp === 0 ? null : monarchIndex(fridge);
+      const { enemy, monarch: index, moldHp } = fridgeEncounter(state);
       const monarch = index === null ? undefined : MONARCH_NAMES[index];
-      const moldHp = foray?.moldHp ?? fridge.moldHp;
       location.textContent = foray ? text.forayProgress(foray.shelf, foray.jar, FORAY_JARS)
         : text.placeInFridge(fridge.shelf, fridge.jar, monarch ?? text.moldKinds[enemy.kind]);
-      arrival.hidden = !monarch;
-      arrival.textContent = monarch && index !== null ? text.monarchQuote(monarch, text.monarchs[index]!.arrival) : "";
+      const dialogue = monarch && index !== null ? text.monarchQuote(monarch, text.monarchs[index]!.arrival) : "";
+      if (monarchDialogue.textContent !== dialogue) monarchDialogue.textContent = dialogue;
+      monarchDialogue.hidden = !dialogue || !!timeline?.isRising();
       const outcome = monarchResult ? text.monarchQuote(MONARCH_NAMES[monarchResult.index]!, text.monarchs[monarchResult.index]![monarchResult.outcome]) : "";
       if (result.textContent !== outcome) result.textContent = outcome;
       result.hidden = !outcome;
@@ -602,7 +610,9 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
       if (strainDrop.textContent !== announcement) strainDrop.textContent = announcement;
       strainDrop.hidden = !announcement;
     });
-    panel.append(location, arrival, mold, moldReading, squadBar, squadReading, fight, march, banked, strainDrop,
+    panel.append(location);
+    if (!timeline) panel.append(monarchDialogue);
+    panel.append(mold, moldReading, squadBar, squadReading, fight, march, banked, strainDrop,
       result, split, grudges, forayControls,
       assignmentRow("guard"), element("h3", text.gear, "combat-gear-heading"));
     for (const gear of GEAR_NAMES) {
@@ -689,6 +699,11 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
       if (!baked) return text.bakeUnavailable;
       if (options.commitBake && !options.commitBake(baked.next)) return text.bakeSaveFailed;
       if (!options.commitBake) state = baked.next;
+      if (timeline) {
+        timeline.startRising(performance.now());
+        updateSceneControls();
+        skipRising.focus();
+      }
       reviewing = false;
       const result = text.bakeFinished(baked.loaf.kind);
       return baked.sale ? `${result} ${text.rackSold(baked.sale.loaf.kind, amount(baked.sale.loaf.size))}` : result;
@@ -845,9 +860,20 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
     timeline?.invalidate();
   }
 
+  function updateSceneControls() {
+    const rising = !!timeline?.isRising();
+    const hadSkipFocus = document.activeElement === skipRising;
+    skipRising.hidden = !rising;
+    monarchDialogue.hidden = rising || selected !== "Fridge" || !monarchDialogue.textContent;
+    if (!rising && hadSkipFocus) tabs.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
+  }
+
   function sceneFrame(time: number) {
     const mode = options.sceneMode?.() ?? { hidden: false, reduced: true };
-    return timeline?.frame(state, time, mode.hidden, mode.reduced);
+    const wasRising = timeline?.isRising();
+    const result = timeline?.frame(state, time, mode.hidden, mode.reduced, selected === "Fridge" ? fridgeEncounter(state) : null);
+    if (wasRising !== timeline?.isRising()) updateSceneControls();
+    return result;
   }
 
   function render() {
@@ -876,10 +902,12 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
       if (restored) restored.focus();
       else tabs.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
     }
-    const nextScene = `${state.cells}/${state.tallies.devotion}/${state.hydration}/${state.resources.tang >= 100}/${Object.values(state.jobs).join()}/${Object.values(state.buildings).join()}`;
+    updateSceneControls();
+    const nextScene = selected === "Fridge" ? "fridge"
+      : `${state.cells}/${state.tallies.devotion}/${state.hydration}/${state.resources.tang >= 100}/${Object.values(state.jobs).join()}/${Object.values(state.buildings).join()}`;
     if (sceneKey !== nextScene) {
       sceneKey = nextScene;
-      redrawScene();
+      if (!timeline?.isRising()) redrawScene();
     }
   }
 

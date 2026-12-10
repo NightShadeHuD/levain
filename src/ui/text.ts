@@ -130,6 +130,7 @@ export const text = {
   bakeRatesExact: (current: number, best: number, peaked: boolean) =>
     `Current: ${current} Mother/min. Best batch: ${best} Mother/min.${peaked ? " The dough has peaked." : ""}`,
   bakeFinished: (kind: string) => `Baked a ${kind}. The next batch has started.`,
+  skipRising: "Skip the Great Rising",
   bakeSaveFailed: "The bake could not be saved. Your current batch is still open.",
   bakeUnavailable: "Clear shelf 10 before baking this batch.",
   keepResearch: "Keep research",
