@@ -5,12 +5,13 @@ import { buildingPrices, buy, buyMax } from "../core/buildings";
 import { canAfford } from "../core/cost";
 import {
   BAKE_ELIGIBLE_SHELF, BUILDINGS, BUILDING_NAMES, DISCARD_PERCENTS, DOCTRINE_PREVIEW_TICK, GEAR_NAMES, HERITAGE, HERITAGE_NAMES, HYDRATION_SCALE, JOB_REQUIREMENTS, MAX_HYDRATION, MIN_HYDRATION,
-  MORALE_STRENGTH_FACTOR, PERCENT_SCALE, RESEARCH, RESEARCH_NAMES, RESOURCE_NAMES, SAVE_MAX_BYTES, SECONDS_PER_MINUTE,
+  FORAY_JARS, FORAY_RESEARCH, MONARCH_NAMES, MORALE_STRENGTH_FACTOR, PERCENT_SCALE, RESEARCH, RESEARCH_NAMES, RESOURCE_NAMES, SAVE_MAX_BYTES, SECONDS_PER_MINUTE,
   STARTING_CELLS, STEP_SECONDS, VALUE_CAP, WORKER_JOBS, WORK_REVEAL_FLOUR, type HeritageName, type Job, type ResearchName, type Tab,
 } from "../core/data";
 import { projectedDoctrine } from "../core/doctrine";
 import { formatAmount, formatCost, type NumberStyle } from "../core/format";
-import { buyGear, encounterStats, gearCost, mayBake, mayOverrideMorale, moraleAllows, overrideMorale, proposedSquad } from "../core/fridge";
+import { buyGear, clearedShelf, encounterStats, forayCost, gearCost, mayBake, mayOverrideMorale, mayStartForay,
+  moldStats, monarchIndex, moraleAllows, overrideMorale, proposedSquad, startForay } from "../core/fridge";
 import { buyHeritage, heritageBonus, heritageCost, heritageUnlocked, retainedResearch } from "../core/heritage";
 import { assign, idleCells } from "../core/jobs";
 import { buyResearch, buyTreatise, hasResearch, researchCost, treatiseCost, treatisesUnlocked } from "../core/research";
@@ -453,16 +454,54 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
     const banked = element("p");
     const strainDrop = element("p");
     strainDrop.setAttribute("role", "status");
+    const arrival = element("p");
+    const result = element("p");
+    result.setAttribute("role", "status");
+    const grudges = element("p");
+    const forayControls = element("div", undefined, "item");
+    const forayShelf = element("input");
+    forayShelf.type = "number";
+    forayShelf.min = "1";
+    forayShelf.step = "1";
+    forayShelf.value = String(Math.max(1, clearedShelf(state.fridge)));
+    const forayLabel = element("label", text.forayShelf);
+    forayLabel.append(forayShelf);
+    const forayPrice = element("p", undefined, "detail");
+    const sendForay = button(text.startForay, () => startForay(state, forayShelf.valueAsNumber)
+      ? text.forayStarted : text.forayUnavailable);
+    forayShelf.addEventListener("input", () => render());
+    forayControls.append(forayLabel, sendForay, forayPrice);
     watch(() => {
       const { fridge, guardTarget } = state;
-      const enemy = encounterStats(state);
-      location.textContent = text.placeInFridge(fridge.shelf, fridge.jar, text.moldKinds[enemy.kind]);
+      const { foray, monarchResult } = fridge;
+      const enemy = foray ? moldStats(foray.shelf, foray.jar) : encounterStats(state);
+      const index = foray || fridge.moldHp === 0 ? null : monarchIndex(fridge);
+      const monarch = index === null ? undefined : MONARCH_NAMES[index];
+      const moldHp = foray?.moldHp ?? fridge.moldHp;
+      location.textContent = foray ? text.forayProgress(foray.shelf, foray.jar, FORAY_JARS)
+        : text.placeInFridge(fridge.shelf, fridge.jar, monarch ?? text.moldKinds[enemy.kind]);
+      arrival.hidden = !monarch;
+      arrival.textContent = monarch && index !== null ? text.monarchQuote(monarch, text.monarchs[index]!.arrival) : "";
+      const outcome = monarchResult ? text.monarchQuote(MONARCH_NAMES[monarchResult.index]!, text.monarchs[monarchResult.index]![monarchResult.outcome]) : "";
+      if (result.textContent !== outcome) result.textContent = outcome;
+      result.hidden = !outcome;
+      const names = MONARCH_NAMES.filter((_, index) => state.permanent.monarchGrudges[index]);
+      grudges.hidden = names.length === 0;
+      grudges.textContent = names.length ? `${text.monarchGrudges} · ${names.join(", ")}` : "";
+      const cleared = clearedShelf(fridge);
+      const cost = forayCost(state, forayShelf.valueAsNumber);
+      forayControls.hidden = !hasResearch(state, FORAY_RESEARCH) || foray !== null;
+      forayShelf.max = String(Math.max(1, cleared));
+      forayShelf.disabled = cleared === 0;
+      sendForay.disabled = !mayStartForay(state, forayShelf.valueAsNumber);
+      forayPrice.textContent = cost === null ? text.forayGoal : priceText(cost, "crackers");
+      forayPrice.title = cost === null ? "" : `${cost} ${resourceLabels.crackers}`;
       mold.max = enemy.hp;
-      mold.value = fridge.moldHp;
-      const moldValue = text.health(amount(fridge.moldHp), amount(enemy.hp));
+      mold.value = moldHp;
+      const moldValue = text.health(amount(moldHp), amount(enemy.hp));
       moldReading.textContent = `${text.moldHealth} · ${moldValue}`;
       mold.setAttribute("aria-valuetext", moldValue);
-      moldReading.title = text.health(String(fridge.moldHp), String(enemy.hp));
+      moldReading.title = text.health(String(moldHp), String(enemy.hp));
       const squad = fridge.squad;
       squadBar.hidden = squadReading.hidden = squad === null;
       if (squad) {
@@ -474,7 +513,7 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
         squadReading.title = text.health(String(squad.hp), String(squad.maxHp));
       }
       const last = fridge.lastLoss;
-      if (fridge.moldHp === 0) fight.textContent = text.completeFridge;
+      if (moldHp === 0) fight.textContent = text.completeFridge;
       else if (squad) fight.textContent = text.squadFighting(amount(squad.guards), detailedAmount(squad.attack));
       else if (guardTarget === 0) fight.textContent = text.setGuardTarget;
       else if (fridge.restTicks > 0) fight.textContent = text.squadRecovering(amount(fridge.restTicks * STEP_SECONDS));
@@ -490,7 +529,8 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
       if (strainDrop.textContent !== announcement) strainDrop.textContent = announcement;
       strainDrop.hidden = !announcement;
     });
-    panel.append(location, mold, moldReading, squadBar, squadReading, fight, march, banked, strainDrop,
+    panel.append(location, arrival, mold, moldReading, squadBar, squadReading, fight, march, banked, strainDrop,
+      result, grudges, forayControls,
       assignmentRow("guard"), element("h3", text.gear, "combat-gear-heading"));
     for (const gear of GEAR_NAMES) {
       const item = element("div", undefined, "item");

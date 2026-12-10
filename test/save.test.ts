@@ -16,7 +16,8 @@ test("save: version 12 keeps Heritage and starts an empty strain inventory", () 
   const migrated = deserialise(v12);
   const old = JSON.parse(v12);
   expect(migrated).toEqual({
-    ok: true, state: { ...old, version: SAVE_VERSION, permanent: { ...newPermanentProgress(), ...old.permanent } },
+    ok: true, state: { ...old, version: SAVE_VERSION, fridge: { ...old.fridge, foray: null, monarchResult: null },
+      permanent: { ...newPermanentProgress(), ...old.permanent } },
   });
   if (!migrated.ok) throw new Error(migrated.problem);
   expect(deserialise(serialise(migrated.state))).toEqual(migrated);
@@ -74,6 +75,21 @@ test("save: round trip gives an identical state", () => {
   if (!restored.ok) throw new Error(restored.problem);
   expect(restored.state).not.toBe(state);
   expect(nextFloat(restored.state.rng)).toBe(nextFloat(state.rng));
+});
+
+test("save: a Foray round trips and requires Cartography", () => {
+  const state = newGame(34);
+  state.research.push("Diastase", "Fermentation", "Symbiosis", "Acid Wall", "Scoring", "Cartography");
+  state.guardTarget = 2;
+  state.bestShelf = 1;
+  state.fridge.shelf = 2;
+  state.fridge.squad = { guards: 2, attack: 2, maxHp: 20, hp: 15 };
+  state.fridge.foray = { shelf: 1, jar: 2, moldHp: moldStats(1, 2).hp - 1 };
+  state.fridge.monarchResult = { index: 0, outcome: "won" };
+  expect(deserialise(serialise(state))).toEqual({ ok: true, state });
+  const invalid = structuredClone(state);
+  invalid.research = invalid.research.filter(name => name !== "Cartography");
+  expect(deserialise(JSON.stringify(invalid))).toMatchObject({ ok: false, problem: "Foray requires Cartography research" });
 });
 
 test("save: a bad import changes nothing and names the problem", () => {
@@ -224,7 +240,9 @@ test("save: version 9 keeps its clock and starts with no Flavor", () => {
   const v9 = readFileSync(new URL("./fixtures/save-v9.json", import.meta.url), "utf8");
   const migrated = deserialise(v9);
   if (!migrated.ok) throw new Error(migrated.problem);
-  expect(migrated.state).toEqual({ ...JSON.parse(v9), version: SAVE_VERSION, flavor: 0, permanent: newPermanentProgress() });
+  const old = JSON.parse(v9);
+  expect(migrated.state).toEqual({ ...old, version: SAVE_VERSION, flavor: 0,
+    fridge: { ...old.fridge, foray: null, monarchResult: null }, permanent: newPermanentProgress() });
   expect(deserialise(serialise(migrated.state))).toEqual(migrated);
 });
 
@@ -232,7 +250,8 @@ test("save: version 10 keeps a bake-ready batch and starts an empty rack", () =>
   const v10 = readFileSync(new URL("./fixtures/save-v10.json", import.meta.url), "utf8");
   const migrated = deserialise(v10);
   if (!migrated.ok) throw new Error(migrated.problem);
-  expect(migrated.state).toEqual({ ...JSON.parse(v10), version: SAVE_VERSION,
+  const old = JSON.parse(v10);
+  expect(migrated.state).toEqual({ ...old, version: SAVE_VERSION, fridge: { ...old.fridge, foray: null, monarchResult: null },
     permanent: { ...newPermanentProgress(), hasReturnedFromAway: true } });
   expect(deserialise(serialise(migrated.state))).toEqual(migrated);
 });
@@ -258,7 +277,7 @@ test("save: version 11 adds Heritage without changing the loaf or Mother", () =>
   const migrated = deserialise(v11);
   if (!migrated.ok) throw new Error(migrated.problem);
   const previous = JSON.parse(v11);
-  expect(migrated.state).toEqual({ ...previous, version: SAVE_VERSION,
+  expect(migrated.state).toEqual({ ...previous, version: SAVE_VERSION, fridge: { ...previous.fridge, foray: null, monarchResult: null },
     permanent: { ...newPermanentProgress(), ...previous.permanent, hasReturnedFromAway: true } });
   migrated.state.permanent.heritage.Memory = 2;
   expect(deserialise(serialise(migrated.state))).toEqual(migrated);

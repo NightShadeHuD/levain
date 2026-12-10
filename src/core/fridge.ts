@@ -1,17 +1,19 @@
 import { guardBuildingHpMultiplier } from "./buildings";
 import { canAfford, costOf } from "./cost";
 import {
-  BAKE_ELIGIBLE_SHELF, CROCK_HP_FACTOR, FRIDGE_RESEARCH, GEAR_BASE_COST, GEAR_COST_FACTOR, GEAR_MULTIPLIER, GEAR_NAMES,
+  BAKE_ELIGIBLE_SHELF, CROCK_HP_FACTOR, FORAY_JARS, FORAY_LOOT_FACTOR, FORAY_PRICE_PER_SHELF, FORAY_RESEARCH,
+  FORAY_STRAIN_FIRST_SHELF, FORAY_STRAIN_ODDS, FRIDGE_RESEARCH, GEAR_BASE_COST, GEAR_COST_FACTOR, GEAR_MULTIPLIER, GEAR_NAMES,
   GUARD_BASE_ATTACK, GUARD_BASE_HP, JAR_LOOT_BASE, JAR_LOOT_FACTOR, JARS_PER_SHELF, MAX_FRIDGE_SHELF, MIN_OVERRIDE_GUARDS,
   MOLD_ATTACK_FACTOR, MOLD_BASE_ATTACK, MOLD_BASE_HP, MOLD_HP_FACTOR, MOLD_JAR_HP_STEP,
   MONARCH_COUNT, MONARCH_GRUDGE_FACTOR, MONARCH_HP_FACTOR, MONARCH_SHELF_INTERVAL, MORALE_LOSSES, MORALE_STRENGTH_FACTOR, MOTHER_BASE, MOTHER_FACTOR, MOTHER_FIRST_SHELF,
-  SQUAD_REST_TICKS, STEP_SECONDS, VALOUR_PER_JAR, VALUE_CAP, type Gear,
+  PERCENT_SCALE, SQUAD_REST_TICKS, STEP_SECONDS, VALOUR_PER_JAR, VALUE_CAP, type Gear,
 } from "./data";
 import { idleCells } from "./jobs";
 import { doctrineFactor } from "./doctrine";
 import { heritageBonus } from "./heritage";
 import { hasResearch, researchMultiplier } from "./research";
 import { recordShelfMilestone } from "./reveal";
+import { nextInt } from "./rng";
 import { assertPlayableState, type FridgeState, type GameState, type Squad } from "./state";
 import { discoverStrain, strainFactor } from "./strains";
 
@@ -38,7 +40,7 @@ export function clearedShelf(fridge: Pick<FridgeState, "moldHp" | "shelf">): num
   return fridge.moldHp === 0 ? fridge.shelf : fridge.shelf - 1;
 }
 
-function monarchIndex(fridge: FridgeState): number | null {
+export function monarchIndex(fridge: FridgeState): number | null {
   if (fridge.jar !== JARS_PER_SHELF || fridge.shelf % MONARCH_SHELF_INTERVAL !== 0) return null;
   return (fridge.shelf / MONARCH_SHELF_INTERVAL - 1) % MONARCH_COUNT;
 }
@@ -123,22 +125,77 @@ export function overrideMorale(state: GameState): boolean {
   return true;
 }
 
-function clearJar(state: GameState, squad: Squad): void {
-  const { fridge, resources } = state;
-  const loot = Math.min(VALUE_CAP, JAR_LOOT_BASE * JAR_LOOT_FACTOR ** (fridge.shelf - 1));
+export function forayCost(state: GameState, shelf: number): number | null {
+  if (!Number.isSafeInteger(shelf) || shelf < 1 || shelf > clearedShelf(state.fridge)) return null;
+  return shelf * FORAY_PRICE_PER_SHELF;
+}
+
+function foraySquad(state: GameState): Squad | null {
+  const { fridge, guardTarget } = state;
+  if (fridge.foray || fridge.restTicks > 0 || !hasResearch(state, FORAY_RESEARCH)) return null;
+  if (fridge.squad) return fridge.squad;
+  if (guardTarget === 0 || guardTarget > idleCells(state)) return null;
+  return proposedSquad(state);
+}
+
+export function mayStartForay(state: GameState, shelf: number): boolean {
+  return canAfford(state.resources.crackers, forayCost(state, shelf)) && foraySquad(state) !== null;
+}
+
+export function startForay(state: GameState, shelf: number): boolean {
+  assertPlayableState(state);
+  const cost = forayCost(state, shelf);
+  if (cost === null || !canAfford(state.resources.crackers, cost)) return false;
+  const squad = foraySquad(state);
+  if (!squad) return false;
+  state.resources.crackers -= cost;
+  state.fridge.squad = squad;
+  state.fridge.foray = { shelf, jar: 1, moldHp: moldStats(shelf, 1).hp };
+  return true;
+}
+
+function payJar(state: GameState, shelf: number, factor: number): void {
+  const { resources } = state;
+  const loot = Math.min(VALUE_CAP, JAR_LOOT_BASE * JAR_LOOT_FACTOR ** (shelf - 1) * factor);
   resources.flour = Math.min(state.flourCap, resources.flour + loot);
   resources.rise = Math.min(VALUE_CAP, resources.rise + loot);
   resources.tang = Math.min(VALUE_CAP, resources.tang + loot);
   state.tallies.valour = Math.min(VALUE_CAP, state.tallies.valour + VALOUR_PER_JAR);
+}
+
+function recordStrainDrop(state: GameState, shelf: number, grudge = false): void {
+  const drop = discoverStrain(state, shelf, grudge);
+  if (drop) state.permanent.lastStrainDrop = { name: drop.strain.name, spores: drop.spores };
+}
+
+function clearForayJar(state: GameState): void {
+  const { fridge } = state;
+  const foray = fridge.foray!;
+  payJar(state, foray.shelf, FORAY_LOOT_FACTOR);
+  if (foray.jar < FORAY_JARS) {
+    foray.jar += 1;
+    foray.moldHp = moldStats(foray.shelf, foray.jar).hp;
+    return;
+  }
+  if (foray.shelf >= FORAY_STRAIN_FIRST_SHELF && nextInt(state.rng, 1, PERCENT_SCALE) <= FORAY_STRAIN_ODDS) {
+    recordStrainDrop(state, foray.shelf);
+  }
+  fridge.foray = null;
+  fridge.squad = null;
+}
+
+function clearJar(state: GameState, squad: Squad): void {
+  const { fridge } = state;
+  payJar(state, fridge.shelf, 1);
   fridge.losses = 0;
   fridge.lastLoss = null;
   fridge.overrideUsed = false;
   if (fridge.jar === JARS_PER_SHELF) {
     const monarch = monarchIndex(fridge);
     if (monarch !== null) {
-      const drop = discoverStrain(state, fridge.shelf, state.permanent.monarchGrudges[monarch] === true);
-      if (drop) state.permanent.lastStrainDrop = { name: drop.strain.name, spores: drop.spores };
+      recordStrainDrop(state, fridge.shelf, state.permanent.monarchGrudges[monarch] === true);
       state.permanent.monarchGrudges[monarch] = false;
+      fridge.monarchResult = { index: monarch, outcome: "fell" };
     }
     const mother = crockMother(fridge.shelf) * researchMultiplier(state, "Oven Spring");
     fridge.bankedMother = Math.min(VALUE_CAP, fridge.bankedMother + mother * (1 + heritageBonus(state, "Sharing")) * strainFactor(state, "mother"));
@@ -158,28 +215,35 @@ function clearJar(state: GameState, squad: Squad): void {
 
 export function runFridgeTick(state: GameState, away = false): void {
   const { fridge } = state;
-  if (fridge.moldHp === 0) return;
+  const target = fridge.foray ?? fridge;
+  if (target.moldHp === 0) return;
   if (fridge.restTicks > 0) fridge.restTicks -= 1;
   if (!fridge.squad) recruit(state);
   const squad = fridge.squad;
   if (!squad) return;
-  const nextMoldHp = Math.max(0, fridge.moldHp - squad.attack * STEP_SECONDS);
+  const nextMoldHp = Math.max(0, target.moldHp - squad.attack * STEP_SECONDS);
   if (nextMoldHp === 0) {
-    fridge.moldHp = nextMoldHp;
-    clearJar(state, squad);
+    target.moldHp = nextMoldHp;
+    if (fridge.foray) clearForayJar(state);
+    else clearJar(state, squad);
     return;
   }
-  const nextSquadHp = Math.max(0, squad.hp - moldAttack(fridge.shelf) * STEP_SECONDS);
+  const nextSquadHp = Math.max(0, squad.hp - moldAttack(target.shelf) * STEP_SECONDS);
   if (away && nextSquadHp === 0) return;
-  fridge.moldHp = nextMoldHp;
+  target.moldHp = nextMoldHp;
   squad.hp = nextSquadHp;
   if (squad.hp > 0) return;
   state.cells -= Math.floor(squad.guards / 2);
   fridge.squad = null;
+  if (fridge.foray) {
+    fridge.foray = null;
+    return;
+  }
   fridge.restTicks = SQUAD_REST_TICKS;
   fridge.losses = Math.min(MORALE_LOSSES, fridge.losses + 1);
   fridge.lastLoss = { attack: squad.attack, maxHp: squad.maxHp };
   const monarch = monarchIndex(fridge);
+  if (monarch !== null) fridge.monarchResult = { index: monarch, outcome: "won" };
   if (monarch !== null && !state.permanent.monarchGrudges[monarch]) {
     const before = moldStats(fridge.shelf, fridge.jar).hp;
     state.permanent.monarchGrudges[monarch] = true;

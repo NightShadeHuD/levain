@@ -22,6 +22,8 @@ export interface FridgeState {
   lastLoss: GuardStats | null;
   overrideUsed: boolean;
   gear: Record<Gear, number>;
+  foray: { shelf: number; jar: number; moldHp: number } | null;
+  monarchResult: { index: number; outcome: "won" | "fell" } | null;
 }
 
 export interface Loaf {
@@ -101,7 +103,7 @@ export function newFridge(): FridgeState {
   return {
     shelf: 1, jar: 1, moldHp: MOLD_BASE_HP, bankedMother: 0, squad: null, restTicks: 0,
     losses: 0, lastLoss: null, overrideUsed: false,
-    gear: { "Acid Spears": 0, "Crust Shields": 0 },
+    gear: { "Acid Spears": 0, "Crust Shields": 0 }, foray: null, monarchResult: null,
   };
 }
 
@@ -188,7 +190,7 @@ function assertFridge(state: GameState): void {
   if (!squad) return;
   assertGuardStats(squad, "fridge.squad");
   assertAmount(squad.hp, "fridge.squad.hp");
-  if (squad.hp === 0 || squad.hp > squad.maxHp || fridge.restTicks > 0 || fridge.moldHp === 0) {
+  if (squad.hp === 0 || squad.hp > squad.maxHp || fridge.restTicks > 0 || (fridge.moldHp === 0 && !fridge.foray)) {
     throw new RangeError("Invalid active squad HP or recovery time");
   }
   if (!Number.isSafeInteger(squad.guards) || squad.guards < 1 || squad.guards > state.cells - workerCount(state)) {

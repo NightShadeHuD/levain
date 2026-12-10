@@ -1,5 +1,5 @@
-import { BAKE_ELIGIBLE_SHELF, BAKERY_RACK_LIMIT, BUILDING_NAMES, DEFAULT_HYDRATION, DOCTRINE_FINISH_TICK, DOCTRINE_NAMES, FEED_MAX_PER_SECOND, FEED_WINDOW_MS, FRIDGE_RESEARCH, GEAR_NAMES, HERITAGE, HERITAGE_NAMES, JOB_REQUIREMENTS, LOAF_KINDS, MAX_FRIDGE_SHELF, MAX_RNG_STATE, MOLD_BASE_HP, MOTHER_FIRST_SHELF, RESEARCH, RESOURCE_NAMES, SAVE_MAX_BYTES, SAVE_VERSION, STARTING_TABS, TABS, VALUE_CAP, WORKER_JOBS, type Doctrine, type ResearchName, type Tab } from "./data";
-import { MONARCH_COUNT, STRAIN_BONUS_KINDS, STRAIN_NAME_LIMIT, STRAIN_SHELF_LIMIT, STRAIN_TIER_NAMES, STRAIN_TIERS } from "./data";
+import { BAKE_ELIGIBLE_SHELF, BAKERY_RACK_LIMIT, BUILDING_NAMES, DEFAULT_HYDRATION, DOCTRINE_FINISH_TICK, DOCTRINE_NAMES, FEED_MAX_PER_SECOND, FEED_WINDOW_MS, FORAY_JARS, FORAY_RESEARCH, FRIDGE_RESEARCH, GEAR_NAMES, HERITAGE, HERITAGE_NAMES, JOB_REQUIREMENTS, LOAF_KINDS, MAX_FRIDGE_SHELF, MAX_RNG_STATE, MOLD_BASE_HP, MOTHER_FIRST_SHELF, RESEARCH, RESOURCE_NAMES, SAVE_MAX_BYTES, SAVE_VERSION, STARTING_TABS, TABS, VALUE_CAP, WORKER_JOBS, MONARCH_COUNT, type Doctrine, type ResearchName, type Tab } from "./data";
+import { STRAIN_BONUS_KINDS, STRAIN_NAME_LIMIT, STRAIN_SHELF_LIMIT, STRAIN_TIER_NAMES, STRAIN_TIERS } from "./data";
 import { settleDoctrine } from "./doctrine";
 import { clearedShelf, crockMother, encounterStats, moldStats } from "./fridge";
 import { hasResearch, treatisesUnlocked } from "./research";
@@ -28,6 +28,7 @@ const V12_PERMANENT_FIELDS = [...V11_PERMANENT_FIELDS, "heritage", "hasReturnedF
 const PERMANENT_FIELDS = [...V12_PERMANENT_FIELDS, "nextStrainId", "spores", "strainShelf", "activeStrains",
   "keepsakeStrains", "monarchGrudges", "lastStrainDrop"];
 const V7_FRIDGE_FIELDS = ["shelf", "jar", "moldHp", "squad", "restTicks", "losses", "lastLoss", "overrideUsed", "gear"];
+const V13_FRIDGE_FIELDS = [...V7_FRIDGE_FIELDS, "bankedMother"];
 const MIGRATIONS = new Map<number, Migration>([
   [1, old => {
     checkFields(old, "", V1_SAVE_FIELDS);
@@ -53,14 +54,14 @@ const MIGRATIONS = new Map<number, Migration>([
   }],
   [6, old => {
     checkFields(old, "", V6_SAVE_FIELDS);
-    const { bankedMother, ...fridge } = newFridge();
+    const { bankedMother, foray, monarchResult, ...fridge } = newFridge();
     return { ...old, version: 7, fridge };
   }],
   [7, old => {
     checkFields(old, "", V7_SAVE_FIELDS);
     const fields = object(old.fridge, "fridge");
     checkFields(fields, "fridge.", V7_FRIDGE_FIELDS);
-    const fridge = readFridge({ ...fields, bankedMother: 0 });
+    const { foray: _foray, monarchResult: _monarchResult, ...fridge } = readFridge({ ...fields, bankedMother: 0, foray: null, monarchResult: null });
     if (fridge.shelf < 1 || fridge.shelf > MAX_FRIDGE_SHELF) throw new RangeError("Invalid fridge shelf");
     const bestShelf = clearedShelf(fridge);
     for (let shelf = MOTHER_FIRST_SHELF; shelf <= bestShelf; shelf += 1) fridge.bankedMother += crockMother(shelf);
@@ -90,6 +91,12 @@ const MIGRATIONS = new Map<number, Migration>([
     const permanent = object(old.permanent, "permanent");
     checkFields(permanent, "permanent.", V12_PERMANENT_FIELDS);
     return { ...old, version: 13, permanent: { ...newPermanentProgress(), ...permanent } };
+  }],
+  [13, old => {
+    checkFields(old, "", SAVE_FIELDS);
+    const fridge = object(old.fridge, "fridge");
+    checkFields(fridge, "fridge.", V13_FRIDGE_FIELDS);
+    return { ...old, version: 14, fridge: { ...fridge, foray: null, monarchResult: null } };
   }],
 ]);
 const TALLY_FIELDS = ["devotion", "thought", "valour"];
@@ -176,7 +183,7 @@ function readVersion(root: Fields): number {
 }
 
 const GUARD_STAT_FIELDS = ["attack", "maxHp"];
-const FRIDGE_FIELDS = [...V7_FRIDGE_FIELDS, "bankedMother"];
+const FRIDGE_FIELDS = [...V13_FRIDGE_FIELDS, "foray", "monarchResult"];
 
 function readGuardStats(fields: Fields, path: string): GuardStats {
   return { attack: amount(fields.attack, `${path}.attack`), maxHp: amount(fields.maxHp, `${path}.maxHp`) };
@@ -208,6 +215,18 @@ function readFridge(value: unknown): FridgeState {
   const gear = object(fields.gear, "fridge.gear");
   checkFields(gear, "fridge.gear.", GEAR_NAMES);
   for (const name of GEAR_NAMES) fridge.gear[name] = counter(gear[name], `fridge.gear.${name}`);
+  if (fields.foray !== null) {
+    const foray = object(fields.foray, "fridge.foray");
+    checkFields(foray, "fridge.foray.", ["shelf", "jar", "moldHp"]);
+    fridge.foray = { shelf: counter(foray.shelf, "fridge.foray.shelf"), jar: counter(foray.jar, "fridge.foray.jar"), moldHp: amount(foray.moldHp, "fridge.foray.moldHp") };
+  }
+  if (fields.monarchResult !== null) {
+    const result = object(fields.monarchResult, "fridge.monarchResult");
+    checkFields(result, "fridge.monarchResult.", ["index", "outcome"]);
+    const outcome = result.outcome;
+    if (outcome !== "won" && outcome !== "fell") throw new TypeError("Invalid Monarch result outcome");
+    fridge.monarchResult = { index: counter(result.index, "fridge.monarchResult.index"), outcome };
+  }
   return fridge;
 }
 
@@ -383,6 +402,16 @@ function readState(root: Fields, originalVersion = SAVE_VERSION): GameState {
     throw new RangeError("fridge.moldHp exceeds the mold's starting HP");
   }
   if (state.bestShelf < clearedShelf(fridge)) throw new RangeError("bestShelf is behind the cleared shelf");
+  if (fridge.foray) {
+    const foray = fridge.foray;
+    if (!hasResearch(state, FORAY_RESEARCH)) throw new RangeError("Foray requires Cartography research");
+    if (fridge.restTicks > 0 || !fridge.squad) throw new RangeError("Foray requires a ready squad");
+    if (foray.jar < 1 || foray.jar > FORAY_JARS || foray.shelf < 1 || foray.shelf > clearedShelf(fridge)) {
+      throw new RangeError("Invalid Foray progress");
+    }
+    if (foray.moldHp <= 0 || foray.moldHp > moldStats(foray.shelf, foray.jar).hp) throw new RangeError("Invalid Foray mold HP");
+  }
+  if (fridge.monarchResult && fridge.monarchResult.index >= MONARCH_COUNT) throw new RangeError("Invalid Monarch result index");
   if (!hasResearch(state, FRIDGE_RESEARCH) && (fridge.squad || fridge.losses > 0 || fridge.shelf !== 1 || fridge.jar !== 1
       || fridge.moldHp !== MOLD_BASE_HP || fridge.bankedMother > 0 || GEAR_NAMES.some(gear => fridge.gear[gear] > 0))) {
     throw new RangeError("Fridge progress requires Acid Wall research");

@@ -8,7 +8,13 @@ export const SCIENTIFIC_START_EXPONENT = 3;
 export const VALUE_CAP = 1e300;
 export const MIN_GROWING_PRICE_FACTOR = 1.1;
 
-export const SAVE_VERSION = 13;
+export const SAVE_VERSION = 14;
+export const FORAY_JARS = 5;
+export const FORAY_RESEARCH = "Cartography";
+export const FORAY_PRICE_PER_SHELF = 10;
+export const FORAY_LOOT_FACTOR = 3;
+export const FORAY_STRAIN_FIRST_SHELF = 10;
+export const FORAY_STRAIN_ODDS = 25;
 export const SAVE_MAX_BYTES = 512 * 1024;
 export const MAX_RNG_STATE = 0xffff_ffff;
 export const RESOURCE_NAMES = ["flour", "sugar", "rise", "tang", "murmurs", "crackers"] as const;
@@ -85,7 +91,11 @@ export const MOLD_ATTACK_FACTOR = 1.27;
 export const CROCK_HP_FACTOR = 3;
 export const MONARCH_HP_FACTOR = 6;
 export const MONARCH_GRUDGE_FACTOR = 1.1;
-export const MONARCH_COUNT = 8;
+export const MONARCH_NAMES = [
+  "Baron Penicillin the Patient", "the Blue Duchess", "Lord Rhizopus of the Bread Bin", "Old Fuzz",
+  "the Pink Pretender", "Countess Aspergilla", "the Grey Abbot", "Sir Botrytis",
+] as const;
+export const MONARCH_COUNT = MONARCH_NAMES.length;
 export const GUARD_BASE_ATTACK = 1;
 export const GUARD_BASE_HP = 10;
 export const SQUAD_REST_TICKS = 10 / STEP_SECONDS;

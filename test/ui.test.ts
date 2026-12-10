@@ -374,6 +374,36 @@ test("fridge: guard assignment and gear work in the Fridge", () => {
   expect(app.textContent).toContain("5 guards fighting at 5.5 attack per second.");
 });
 
+test("fridge: send a Foray and read the named Monarch grudge", () => {
+  const app = root();
+  const state = newGame(1);
+  state.research.push("Diastase", "Fermentation", "Symbiosis", "Acid Wall", "Scoring", "Cartography");
+  state.revealed.push("Fridge");
+  state.guardTarget = 4;
+  state.resources.crackers = 30;
+  state.bestShelf = 4;
+  Object.assign(state.fridge, { shelf: 5, jar: 10, moldHp: 0.1 });
+  state.permanent.monarchGrudges[0] = true;
+  const game = mountGame(app, { state, now: () => 1000 });
+  control(app, "Fridge").click();
+  expect(app.querySelector("h3")?.textContent).toContain("Baron Penicillin the Patient");
+  expect(app.textContent).toContain("Monarchs holding grudges · Baron Penicillin the Patient");
+  const target = app.querySelector<HTMLInputElement>('input[type="number"][max="4"]')!;
+  target.value = "3";
+  target.dispatchEvent(new Event("input"));
+  expect(app.querySelector('[title="30 Crackers"]')?.textContent).toBe("30 Crackers");
+  control(app, "Send a foray").click();
+  expect(app.querySelector("h3")?.textContent).toBe("Foray to shelf 3 · Jar 1 of 5");
+  expect(state.resources.crackers).toBe(0);
+  for (let jar = 1; jar <= 5; jar += 1) {
+    state.fridge.foray!.moldHp = 0.1;
+    game.advance(0.1);
+  }
+  game.advance(0.1);
+  expect(app.textContent).toContain("I thought I had a little more time.");
+  expect(state.permanent.monarchGrudges[0]).toBe(false);
+});
+
 test("strains: a full shelf drop is announced in the Fridge", () => {
   const app = root();
   const state = newGame(1);
