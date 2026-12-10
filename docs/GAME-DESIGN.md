@@ -480,10 +480,11 @@ without punishing anyone who leaves.
 
 - **The next goal.** Under the jar, one line always names the nearest unlock and how far off it is: "Acid
   Wall: 180 of 400 murmurs". There is always a next thing.
-- **Raisins.** While the tab is visible, a raisin drops into the jar every 3 to 8 minutes (picked by the seeded
-  random numbers). Clicking it within 10 s gives one of: 30 s of ×3 to one job, 60 s of production at once, or
-  a free gear level. A missed raisin just sinks; nothing is lost. Raisins never fall during time away, so
-  nobody is punished for leaving. Catching 100 is a Crumb Shot.
+- **Raisins.** After 3 to 8 minutes of visible play, a raisin drops into the jar. The saved generator picks
+  the interval. One raisin waits until claimed, including across bakes and time away. Claiming gives 30 s of
+  ×3 output to one working job, 60 s of production at once, or a free gear level. Only rewards that can help
+  enter the draw. Instant production runs the jobs without moving the batch clock or fighting in the Fridge.
+  Catching 100 is a Crumb Shot.
 - **Splits.** The game remembers the best batch's game time to each fifth shelf and shows the current batch
   against it, in green or red: "shelf 15: 2:10 ahead". Each batch becomes a race against your own best.
 - **The bake advisor.** The Bake tab shows the Mother a bake would claim now, the Mother per minute of this

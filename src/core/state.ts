@@ -1,11 +1,12 @@
 import {
   BUILDING_NAMES, DEFAULT_HYDRATION, DOCTRINE_NAMES, FEED_MAX_PER_SECOND, GEAR_NAMES, HERITAGE_NAMES, HYDRATION_SCALE, JARS_PER_SHELF,
   MAX_FRIDGE_SHELF, MAX_HYDRATION, MIN_HYDRATION, MOLD_BASE_HP, MONARCH_COUNT, MORALE_LOSSES, RESOURCE_NAMES,
-  SAVE_VERSION, SQUAD_REST_TICKS, STARTING_CELLS, STARTING_FLOUR_CAP, STARTING_TABS, STEP_MICROS,
-  VALUE_CAP, WORKER_JOBS, type BuildingName, type Doctrine, type Gear, type HeritageName, type LoafKind, type Tab, type WorkerJob,
+  MAX_RNG_STATE, SAVE_VERSION, SQUAD_REST_TICKS, STARTING_CELLS, STARTING_FLOUR_CAP, STARTING_TABS, STEP_MICROS,
+  RAISIN_BOOST_TICKS, RAISIN_MAX_TICKS, SPLIT_SHELF_INTERVAL, VALUE_CAP, WORKER_JOBS, type BuildingName, type Doctrine, type Gear, type HeritageName, type LoafKind, type Tab, type WorkerJob,
   type StrainBonusKind, type StrainTier,
 } from "./data";
 import { makeRng, type Rng } from "./rng";
+import { RAISIN_RNG_SALT } from "./data";
 
 export type ResourceName = typeof RESOURCE_NAMES[number];
 
@@ -53,8 +54,34 @@ export interface PermanentProgress {
   lastStrainDrop: { name: string; spores: number } | null;
 }
 
+export interface RaisinTimer {
+  rng: Rng;
+  remainingTicks: number;
+  carryMicros: number;
+  pending: boolean;
+}
+
+export interface MinuteProgress {
+  raisin: RaisinTimer;
+  boost: { job: WorkerJob; ticks: number } | null;
+  raisinsCaught: number;
+  splits: Partial<Record<number, number>>;
+  bestSplits: Partial<Record<number, number>>;
+  highRate: number;
+  highRateTick: number;
+  bestRate: number;
+}
+
+export function newMinuteProgress(seed: number): MinuteProgress {
+  return {
+    raisin: { rng: makeRng(seed ^ RAISIN_RNG_SALT), remainingTicks: 0, carryMicros: 0, pending: false },
+    boost: null, raisinsCaught: 0, splits: {}, bestSplits: {}, highRate: 0, highRateTick: 0, bestRate: 0,
+  };
+}
+
 export interface GameState {
   version: number;
+  minute: MinuteProgress;
   saveCounter: number;
   lastSeenMs: number;
   flavor: number;
@@ -121,6 +148,7 @@ export function newGame(seed: number): GameState {
   if (!Number.isSafeInteger(seed)) throw new RangeError("Seed must be a safe integer");
   return {
     version: SAVE_VERSION,
+    minute: newMinuteProgress(seed),
     saveCounter: 0,
     lastSeenMs: 0,
     flavor: 0,
@@ -239,6 +267,31 @@ export function assertPlayableState(state: GameState): void {
   if (!Number.isSafeInteger(state.carryMicros) || state.carryMicros < 0 || state.carryMicros >= STEP_MICROS) {
     throw new RangeError("Invalid tick carry");
   }
+  const { raisin, boost, splits, bestSplits } = state.minute;
+  if (!Number.isSafeInteger(raisin.rng.state) || raisin.rng.state < 0 || raisin.rng.state > MAX_RNG_STATE
+      || !Number.isSafeInteger(raisin.remainingTicks) || raisin.remainingTicks < 0 || raisin.remainingTicks > RAISIN_MAX_TICKS
+      || !Number.isSafeInteger(raisin.carryMicros) || raisin.carryMicros < 0 || raisin.carryMicros >= STEP_MICROS
+      || typeof raisin.pending !== "boolean" || (raisin.pending && raisin.remainingTicks !== 0)) {
+    throw new RangeError("Invalid raisin timer");
+  }
+  if (boost && (!WORKER_JOBS.includes(boost.job) || !Number.isSafeInteger(boost.ticks)
+      || boost.ticks < 1 || boost.ticks > RAISIN_BOOST_TICKS)) throw new RangeError("Invalid raisin job boost");
+  for (const [name, values] of [["splits", splits], ["bestSplits", bestSplits]] as const) {
+    for (const [key, tick] of Object.entries(values)) {
+      const shelf = Number(key);
+      if (String(shelf) !== key || !Number.isSafeInteger(shelf) || shelf < SPLIT_SHELF_INTERVAL
+          || shelf > MAX_FRIDGE_SHELF || shelf % SPLIT_SHELF_INTERVAL !== 0
+          || tick === undefined || !Number.isSafeInteger(tick) || tick < 1 || (name === "splits" && tick > state.ticks)) {
+        throw new RangeError(`Invalid ${name} record`);
+      }
+    }
+  }
+  for (const [name, rate] of [["highRate", state.minute.highRate], ["bestRate", state.minute.bestRate]] as const) {
+    assertAmount(rate, `minute.${name}`);
+  }
+  if (!Number.isSafeInteger(state.minute.raisinsCaught) || state.minute.raisinsCaught < 0
+      || !Number.isSafeInteger(state.minute.highRateTick) || state.minute.highRateTick < 0
+      || state.minute.highRateTick > state.ticks) throw new RangeError("Invalid minute progress");
   if (state.feedTimes.length > FEED_MAX_PER_SECOND) throw new RangeError("Too many Feed timestamps");
   let previous = 0;
   for (const time of state.feedTimes) {

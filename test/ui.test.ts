@@ -88,6 +88,113 @@ test("ui: can play the opening batch using browser controls", () => {
   expect(state.housing).toBe(15);
 });
 
+test("ui: Jar tracks the next goal and a raisin claim", () => {
+  const app = root();
+  const state = newGame(15);
+  state.jobs.miller = 1;
+  const game = mountGame(app, { state, now: () => 1000 });
+  const goal = app.querySelector<HTMLOutputElement>("#jar-goal")!;
+  expect(goal.textContent).toBe("0 of 25 flour to open Work");
+  expect(goal.title).toBe("Work: 0 of 25 flour");
+  expect(goal.getAttribute("aria-describedby")).toBe("jar-goal-exact");
+  expect(app.querySelector("#jar-goal-exact")?.textContent).toBe("Work: 0 of 25 flour");
+  goal.focus();
+  expect(document.activeElement).toBe(goal);
+
+  state.peakFlour = 25;
+  state.murmursEver = 0.5;
+  state.revealed.push("Work");
+  state.minute.raisin.pending = true;
+  state.minute.raisin.rng.state = 0;
+  game.advance(0);
+  expect(goal.textContent).toBe("Murmurs: 0.5 of 1 murmurs");
+  expect(goal.title).toBe("Murmurs: 0.5 of 1 murmurs");
+
+  const claim = control(app, "Claim raisin");
+  expect(claim.hidden).toBe(false);
+  claim.focus();
+  claim.click();
+  expect(state.minute.raisin.pending).toBe(false);
+  expect(state.minute.raisinsCaught).toBe(1);
+  expect(app.querySelector('[role="status"]')?.textContent).toBe("The raisin boosted Miller for 30 seconds.");
+  expect(claim.hidden).toBe(true);
+  expect(document.activeElement).toBe(control(app, "Feed the jar"));
+
+  const blocked = newGame(16);
+  blocked.minute.raisin.pending = true;
+  const blockedApp = root();
+  mountGame(blockedApp, { state: blocked, now: () => 1000 });
+  control(blockedApp, "Claim raisin").click();
+  expect(blocked.minute.raisin.pending).toBe(true);
+  expect(control(blockedApp, "Claim raisin").hidden).toBe(false);
+  expect(blockedApp.querySelector('[role="status"]')?.textContent)
+    .toBe("No reward can help right now. Assign cells to a producing job, or unlock Acid Wall and set a guard target for gear.");
+});
+
+test("ui: Fridge names the latest split with exact, directional timing", () => {
+  const app = root();
+  const state = newGame(17);
+  state.revealed.push("Fridge");
+  state.ticks = 100;
+  state.minute.splits[5] = 99;
+  state.minute.bestSplits[5] = 100;
+  const game = mountGame(app, { state, now: () => 1000 });
+  control(app, "Fridge").click();
+  const split = app.querySelector<HTMLElement>(".batch-split")!;
+  const splitReading = split.querySelector<HTMLOutputElement>(".reading")!;
+  expect(splitReading.textContent).toBe("Shelf 5: 0:00.1 ahead of your best.");
+  expect(split.classList.contains("split-ahead")).toBe(true);
+  expect(splitReading.title).toBe("Current: 99 ticks (9.9 s). Best: 100 ticks (10 s).");
+  expect(splitReading.getAttribute("aria-describedby")).toBe("fridge-split-exact");
+  expect(app.querySelector("#fridge-split-exact")?.textContent).toBe("Current: 99 ticks (9.9 s). Best: 100 ticks (10 s).");
+  expect(splitReading.textContent).toContain("ahead");
+  splitReading.focus();
+  expect(document.activeElement).toBe(splitReading);
+
+  state.minute.splits[10] = 600;
+  state.minute.bestSplits[10] = 599;
+  state.ticks = 600;
+  game.advance(0);
+  expect(splitReading.textContent).toBe("Shelf 10: 0:00.1 behind your best.");
+  expect(split.classList.contains("split-behind")).toBe(true);
+  expect(splitReading.title).toBe("Current: 600 ticks (60 s). Best: 599 ticks (59.9 s).");
+  expect(splitReading.textContent).toContain("behind");
+
+  state.minute.splits[15] = 603;
+  state.minute.bestSplits[15] = 600;
+  state.ticks = 603;
+  game.advance(0);
+  expect(splitReading.textContent).toBe("Shelf 15: 0:00.3 behind your best.");
+  expect(splitReading.title).toBe("Current: 603 ticks (60.3 s). Best: 600 ticks (60 s).");
+});
+
+test("ui: Bake shows exact current and best Mother rates only with a quote", () => {
+  const app = root();
+  const state = newGame(18);
+  state.revealed.push("Bake");
+  state.fridge.shelf = 11;
+  state.fridge.bankedMother = 42;
+  state.ticks = 600;
+  state.minute.highRate = 42;
+  state.minute.highRateTick = 600;
+  state.minute.bestRate = 48;
+  state.ticks = 3600;
+  const game = mountGame(app, { state, now: () => 1000 });
+  control(app, "Bake").click();
+  const advisor = app.querySelector<HTMLElement>(".bake-advisor")!;
+  const advisorReading = advisor.querySelector<HTMLOutputElement>(".reading")!;
+  expect(advisorReading.textContent).toBe("Current: 7 Mother/min · Best batch: 48 Mother/min. The dough has peaked.");
+  expect(advisorReading.title).toBe("Current: 7 Mother/min. Best batch: 48 Mother/min. The dough has peaked.");
+  expect(advisorReading.getAttribute("aria-describedby")).toBe("bake-advisor-exact");
+  expect(app.querySelector("#bake-advisor-exact")?.textContent).toBe("Current: 7 Mother/min. Best batch: 48 Mother/min. The dough has peaked.");
+  advisorReading.focus();
+  expect(document.activeElement).toBe(advisorReading);
+
+  state.fridge.shelf = 1;
+  game.advance(0);
+  expect(app.querySelector(".bake-advisor")).toBeNull();
+});
+
 test("ui: save transfer keeps progress on error and opens valid text", () => {
   const app = root();
   const initial = newGame(1);

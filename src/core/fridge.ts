@@ -14,6 +14,7 @@ import { heritageBonus } from "./heritage";
 import { hasResearch, researchMultiplier } from "./research";
 import { recordShelfMilestone } from "./reveal";
 import { nextInt } from "./rng";
+import { recordSplit } from "./splits";
 import { assertPlayableState, type FridgeState, type GameState, type Squad } from "./state";
 import { discoverStrain, strainFactor } from "./strains";
 
@@ -206,6 +207,7 @@ function clearJar(state: GameState, squad: Squad): void {
     }
     fridge.shelf += 1;
     fridge.jar = 1;
+    recordSplit(state, fridge.shelf);
   } else {
     fridge.jar += 1;
   }

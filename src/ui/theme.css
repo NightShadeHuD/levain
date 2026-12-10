@@ -11,6 +11,8 @@
   --focus: #0071e3;
   --primary: #0066cc;
   --on-primary: #ffffff;
+  --success: #1e7b34;
+  --error: #d70015;
   --black: #000000;
   --white: #ffffff;
   --jar-wall: #f5f5f7;
@@ -65,6 +67,8 @@
   --control-line: #8e8e93;
   --accent: #5aabff;
   --focus: #2997ff;
+  --success: #30d158;
+  --error: #ff6961;
   --jar-wall: #1d1d1f;
 }
 
@@ -80,6 +84,8 @@
     --control-line: #8e8e93;
     --accent: #5aabff;
     --focus: #2997ff;
+    --success: #30d158;
+    --error: #ff6961;
     --jar-wall: #1d1d1f;
   }
 }

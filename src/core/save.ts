@@ -1,10 +1,11 @@
 import { BAKE_ELIGIBLE_SHELF, BAKERY_RACK_LIMIT, BUILDING_NAMES, DEFAULT_HYDRATION, DOCTRINE_FINISH_TICK, DOCTRINE_NAMES, FEED_MAX_PER_SECOND, FEED_WINDOW_MS, FORAY_JARS, FORAY_RESEARCH, FRIDGE_RESEARCH, GEAR_NAMES, HERITAGE, HERITAGE_NAMES, JOB_REQUIREMENTS, LOAF_KINDS, MAX_FRIDGE_SHELF, MAX_RNG_STATE, MOLD_BASE_HP, MOTHER_FIRST_SHELF, RESEARCH, RESOURCE_NAMES, SAVE_MAX_BYTES, SAVE_VERSION, STARTING_TABS, TABS, VALUE_CAP, WORKER_JOBS, MONARCH_COUNT, type Doctrine, type ResearchName, type Tab } from "./data";
 import { STRAIN_BONUS_KINDS, STRAIN_NAME_LIMIT, STRAIN_SHELF_LIMIT, STRAIN_TIER_NAMES, STRAIN_TIERS } from "./data";
+import { RAISIN_BOOST_TICKS, RAISIN_MAX_TICKS, SPLIT_SHELF_INTERVAL, STEP_MICROS } from "./data";
 import { settleDoctrine } from "./doctrine";
 import { clearedShelf, crockMother, encounterStats, moldStats } from "./fridge";
 import { hasResearch, treatisesUnlocked } from "./research";
 import { recordShelfMilestone, updateReveal } from "./reveal";
-import { assertPlayableState, emptyBuildings, emptyHeritage, emptyJobs, newFridge, newPermanentProgress, workerCount, type FridgeState, type GameState, type GuardStats, type PermanentProgress, type Strain } from "./state";
+import { assertPlayableState, emptyBuildings, emptyHeritage, emptyJobs, newFridge, newMinuteProgress, newPermanentProgress, workerCount, type FridgeState, type GameState, type GuardStats, type MinuteProgress, type PermanentProgress, type Strain } from "./state";
 import { activeStrainLimit } from "./strains";
 
 type Fields = Record<string, unknown>;
@@ -22,7 +23,8 @@ const V7_SAVE_FIELDS = [...V6_SAVE_FIELDS, "fridge"];
 const V8_SAVE_FIELDS = [...V7_SAVE_FIELDS, "bestShelf"];
 const V9_SAVE_FIELDS = [...V8_SAVE_FIELDS, "doctrine", "devotionBursts"];
 const V10_SAVE_FIELDS = [...V9_SAVE_FIELDS, "flavor"];
-const SAVE_FIELDS = [...V10_SAVE_FIELDS, "permanent"];
+const V14_SAVE_FIELDS = [...V10_SAVE_FIELDS, "permanent"];
+const SAVE_FIELDS = [...V14_SAVE_FIELDS, "minute"];
 const V11_PERMANENT_FIELDS = ["mother", "bakes", "loaves", "bakedDoctrines"];
 const V12_PERMANENT_FIELDS = [...V11_PERMANENT_FIELDS, "heritage", "hasReturnedFromAway", "discoveredStrain"];
 const PERMANENT_FIELDS = [...V12_PERMANENT_FIELDS, "nextStrainId", "spores", "strainShelf", "activeStrains",
@@ -80,23 +82,28 @@ const MIGRATIONS = new Map<number, Migration>([
     return { ...old, version: 11, permanent: { mother: 0, bakes: 0, loaves: [], bakedDoctrines: [] } };
   }],
   [11, old => {
-    checkFields(old, "", SAVE_FIELDS);
+    checkFields(old, "", V14_SAVE_FIELDS);
     const permanent = object(old.permanent, "permanent");
     checkFields(permanent, "permanent.", V11_PERMANENT_FIELDS);
     const hasReturnedFromAway = amount(old.flavor, "flavor") > 0;
     return { ...old, version: 12, permanent: { ...permanent, heritage: emptyHeritage(), hasReturnedFromAway, discoveredStrain: false } };
   }],
   [12, old => {
-    checkFields(old, "", SAVE_FIELDS);
+    checkFields(old, "", V14_SAVE_FIELDS);
     const permanent = object(old.permanent, "permanent");
     checkFields(permanent, "permanent.", V12_PERMANENT_FIELDS);
     return { ...old, version: 13, permanent: { ...newPermanentProgress(), ...permanent } };
   }],
   [13, old => {
-    checkFields(old, "", SAVE_FIELDS);
+    checkFields(old, "", V14_SAVE_FIELDS);
     const fridge = object(old.fridge, "fridge");
     checkFields(fridge, "fridge.", V13_FRIDGE_FIELDS);
     return { ...old, version: 14, fridge: { ...fridge, foray: null, monarchResult: null } };
+  }],
+  [14, old => {
+    checkFields(old, "", V14_SAVE_FIELDS);
+    const seed = counter(object(old.rng, "rng").state, "rng.state");
+    return { ...old, version: 15, minute: newMinuteProgress(seed) };
   }],
 ]);
 const TALLY_FIELDS = ["devotion", "thought", "valour"];
@@ -338,6 +345,64 @@ function readPermanent(value: unknown): PermanentProgress {
   };
 }
 
+function readSplits(value: unknown, field: string, maxTicks: number, maxShelf: number): MinuteProgress["splits"] {
+  const fields = object(value, field);
+  const splits: MinuteProgress["splits"] = {};
+  for (const [key, ticks] of Object.entries(fields)) {
+    const shelf = Number(key);
+    if (String(shelf) !== key || !Number.isSafeInteger(shelf) || shelf < SPLIT_SHELF_INTERVAL
+        || shelf > maxShelf || shelf % SPLIT_SHELF_INTERVAL !== 0) throw new RangeError("Invalid split shelf");
+    const tick = counter(ticks, field);
+    if (tick < 1 || tick > maxTicks) throw new RangeError("Invalid split time");
+    splits[shelf] = tick;
+  }
+  return splits;
+}
+
+function readMinute(value: unknown, ticks: number, currentShelf: number, bestShelf: number): MinuteProgress {
+  const fields = object(value, "minute");
+  checkFields(fields, "minute.", ["raisin", "boost", "raisinsCaught", "splits", "bestSplits", "highRate", "highRateTick", "bestRate"]);
+  const raisin = object(fields.raisin, "raisin");
+  checkFields(raisin, "raisin.", ["rng", "remainingTicks", "carryMicros", "pending"]);
+  const rng = object(raisin.rng, "raisin.rng");
+  checkFields(rng, "raisin.rng.", ["state"]);
+  const seed = counter(rng.state, "raisin.rng.state");
+  const remainingTicks = counter(raisin.remainingTicks, "raisin.remainingTicks");
+  const carryMicros = counter(raisin.carryMicros, "raisin.carryMicros");
+  const { pending } = raisin;
+  if (seed > MAX_RNG_STATE || remainingTicks > RAISIN_MAX_TICKS || carryMicros >= STEP_MICROS || typeof pending !== "boolean"
+      || (pending && remainingTicks !== 0)) throw new RangeError("Invalid raisin timer");
+  let boost: MinuteProgress["boost"] = null;
+  if (fields.boost !== null) {
+    const raw = object(fields.boost, "boost");
+    checkFields(raw, "boost.", ["job", "ticks"]);
+    const job = WORKER_JOBS.find(name => name === raw.job);
+    const boostTicks = counter(raw.ticks, "boost.ticks");
+    if (!job || boostTicks < 1 || boostTicks > RAISIN_BOOST_TICKS) throw new RangeError("Invalid raisin job boost");
+    boost = { job, ticks: boostTicks };
+  }
+  const highRateTick = counter(fields.highRateTick, "minute.highRateTick");
+  if (highRateTick > ticks) throw new RangeError("Invalid bake peak time");
+  const splits = readSplits(fields.splits, "minute.splits", ticks, Math.min(MAX_FRIDGE_SHELF, currentShelf));
+  let previousSplitTick = 0;
+  for (const tick of Object.values(splits)) {
+    if (tick! <= previousSplitTick) throw new RangeError("Current split times must be ordered by shelf");
+    previousSplitTick = tick!;
+  }
+  const bestSplits = readSplits(fields.bestSplits, "minute.bestSplits", Number.MAX_SAFE_INTEGER,
+    Math.min(MAX_FRIDGE_SHELF, bestShelf + 1));
+  return {
+    raisin: { rng: { state: seed }, remainingTicks, carryMicros, pending },
+    boost,
+    raisinsCaught: counter(fields.raisinsCaught, "minute.raisinsCaught"),
+    splits,
+    bestSplits,
+    highRate: amount(fields.highRate, "minute.highRate"),
+    highRateTick,
+    bestRate: amount(fields.bestRate, "minute.bestRate"),
+  };
+}
+
 function readState(root: Fields, originalVersion = SAVE_VERSION): GameState {
   checkFields(root, "", SAVE_FIELDS);
   const rng = object(root.rng, "rng");
@@ -358,13 +423,18 @@ function readState(root: Fields, originalVersion = SAVE_VERSION): GameState {
   const buildings = emptyBuildings();
   for (const name of BUILDING_NAMES) buildings[name] = counter(buildingFields[name], `buildings.${name}`);
 
+  const ticks = counter(root.ticks, "ticks");
+  const parsedFridge = readFridge(root.fridge);
+  const bestShelf = counter(root.bestShelf, "bestShelf");
+
   const state: GameState = {
     version: SAVE_VERSION,
+    minute: readMinute(root.minute, ticks, parsedFridge.shelf, bestShelf),
     saveCounter: counter(root.saveCounter, "saveCounter"),
     lastSeenMs: counter(root.lastSeenMs, "lastSeenMs"),
     flavor: amount(root.flavor, "flavor"),
     rng: { state: rngState },
-    ticks: counter(root.ticks, "ticks"),
+    ticks,
     carryMicros: counter(root.carryMicros, "carryMicros"),
     resources,
     cells: amount(root.cells, "cells"),
@@ -373,8 +443,8 @@ function readState(root: Fields, originalVersion = SAVE_VERSION): GameState {
     research: readResearch(root.research),
     jobs,
     guardTarget: counter(root.guardTarget, "guardTarget"),
-    fridge: readFridge(root.fridge),
-    bestShelf: counter(root.bestShelf, "bestShelf"),
+    fridge: parsedFridge,
+    bestShelf,
     permanent: readPermanent(root.permanent),
     buildings,
     hydration: amount(root.hydration, "hydration"),

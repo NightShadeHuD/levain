@@ -59,6 +59,8 @@ test("bake: keeps the permanent and resets the rest", () => {
   state.treatises = 2;
   state.fridge.gear["Crust Shields"] = 2;
   state.fridge.squad = { guards: 5, attack: 5, maxHp: 60, hp: 17 };
+  state.minute.raisin.pending = true;
+  state.minute.raisin.rng.state = 123456;
   const before = structuredClone(state);
   const result = bake(state)!;
   expect(state).toEqual(before);
@@ -66,12 +68,23 @@ test("bake: keeps the permanent and resets the rest", () => {
   expect(loaf).toEqual({ id: 3, kind: "Boule", size: 10, motherClaimed: 33 });
   expect(next).toEqual({
     ...newGame(778), saveCounter: 12, lastSeenMs: 60_000, feedTimes: [59_999], bestShelf: 20,
+    minute: { ...before.minute, splits: {}, bestSplits: {}, highRate: 0, highRateTick: 0, bestRate: 1.98 },
     revealed: ["Jar", "Settings", "Trials", "Strains", "Chronicle", "Crumb Shots", "Heritage", "Bakery"],
     permanent: { ...before.permanent, mother: 124, bakes: 3, loaves: [before.permanent.loaves[0], loaf], bakedDoctrines: ["The Acid Creed", "Glass Philosophy"] },
   });
+  expect(next.minute.raisin).toMatchObject({ pending: true, remainingTicks: 0, rng: { state: 123456 } });
   expect(deserialise(serialise(next))).toEqual({ ok: true, state: next });
   expect(bake(next)).toBeNull();
   expect(next.permanent.loaves[0]).not.toBe(state.permanent.loaves[0]);
+});
+
+test("bake: resets an unclaimed raisin timer without changing its stream or count", () => {
+  const state = ready();
+  state.minute.raisin = { rng: { state: 54 }, remainingTicks: 12, carryMicros: 99_000, pending: false };
+  state.minute.raisinsCaught = 7;
+  const next = bake(state)!.next;
+  expect(next.minute.raisin).toEqual({ rng: { state: 54 }, remainingTicks: 0, carryMicros: 0, pending: false });
+  expect(next.minute.raisinsCaught).toBe(7);
 });
 
 test("bake: claimed Mother includes the Flavor bonus", () => {

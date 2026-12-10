@@ -1,10 +1,12 @@
 import { expect, test } from "vitest";
 import { awayCapSeconds, observeTime } from "../src/core/away";
+import { quoteBake } from "../src/core/bake";
 import { assign } from "../src/core/jobs";
 import { updateReveal } from "../src/core/reveal";
 import { deserialise, serialise } from "../src/core/save";
 import { newGame } from "../src/core/state";
 import { step } from "../src/core/step";
+import { bakeAdvisor, motherRate } from "../src/core/splits";
 
 function starting() {
   const state = newGame(17);
@@ -63,6 +65,24 @@ test("away: one minute away makes one Flavor", () => {
   expect(state.flavor).toBe(2.5);
 });
 
+test("away: the return Flavor can set a new bake-rate peak", () => {
+  const state = starting();
+  state.research.push("Diastase", "Fermentation", "Symbiosis", "Acid Wall");
+  Object.assign(state.fridge, { shelf: 11, bankedMother: 30 });
+  state.bestShelf = 10;
+  state.ticks = 1_000_000_000;
+  const earlierRate = motherRate(30, state.ticks);
+  state.minute.highRate = earlierRate;
+  state.minute.highRateTick = state.ticks;
+
+  const summary = observeTime(state, state.lastSeenMs + 8 * 60 * 60 * 1_000);
+  const quote = quoteBake(state)!;
+  const advisor = bakeAdvisor(state, quote.motherClaimed);
+  expect(summary?.flavorMade).toBe(480);
+  expect(advisor.current).toBeGreaterThan(earlierRate);
+  expect(state.minute.highRate).toBe(advisor.current);
+});
+
 test("time: gaps of 60 s or more are time away and negative gaps are zero", () => {
   const state = starting();
   expect(observeTime(state, 99_000)).toBeNull();
@@ -76,6 +96,33 @@ test("time: gaps of 60 s or more are time away and negative gaps are zero", () =
   expect(state.ticks).toBe(899);
   expect(state.carryMicros).toBe(99_000);
   expect(observeTime(newGame(17), 219_999)).toBeNull();
+});
+
+test("raisins: visible microseconds alone complete the own timer tick", () => {
+  const below = starting();
+  const beforeRng = structuredClone(below.minute.raisin.rng);
+  observeTime(below, 100_099, undefined, false);
+  observeTime(below, 100_100);
+  expect(below.minute.raisin).toEqual({
+    rng: beforeRng, remainingTicks: 0, carryMicros: 1_000, pending: false,
+  });
+
+  const onBoundary = starting();
+  observeTime(onBoundary, 100_099, undefined, true);
+  observeTime(onBoundary, 100_100, undefined, false);
+  expect(onBoundary.minute.raisin.carryMicros).toBe(99_000);
+  const rng = structuredClone(onBoundary.minute.raisin.rng);
+  observeTime(onBoundary, 100_101, undefined, true);
+  expect(onBoundary.minute.raisin.rng).not.toEqual(rng);
+  expect(onBoundary.minute.raisin.remainingTicks).toBeGreaterThan(0);
+  expect(onBoundary.minute.raisin.pending).toBe(false);
+
+  const absent = starting();
+  absent.minute.raisin.remainingTicks = 1;
+  absent.minute.raisin.carryMicros = 99_000;
+  const timer = structuredClone(absent.minute.raisin);
+  observeTime(absent, 160_000, undefined, false);
+  expect(absent.minute.raisin).toEqual(timer);
 });
 
 test("time: a clock moved back then forward pays once", () => {
@@ -129,4 +176,15 @@ test("away: no bakes, daily flour or Feasts while away", () => {
   expect(state.resources.flour).toBe(0);
   expect(state.rng.state).toBe(17);
   expect(state.flavor).toBe(1);
+});
+
+test("away: a pending raisin and its random stream wait through absence", () => {
+  const state = starting();
+  state.minute.raisin.pending = true;
+  state.minute.raisin.rng.state = 123456;
+  const result = observeTime(state, 220_000);
+  expect(result?.countedSeconds).toBe(120);
+  expect(state.minute.raisin).toEqual({
+    pending: true, remainingTicks: 0, carryMicros: 0, rng: { state: 123456 },
+  });
 });

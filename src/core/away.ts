@@ -3,7 +3,9 @@ import {
   MILLISECONDS_PER_SECOND, RESOURCE_NAMES, SECONDS_PER_MINUTE, VALUE_CAP,
 } from "./data";
 import { clearedShelf } from "./fridge";
+import { quoteBake } from "./bake";
 import { researchMultiplier } from "./research";
+import { recordMotherRate } from "./splits";
 import type { GameState, ResourceName } from "./state";
 import { step } from "./step";
 
@@ -22,7 +24,7 @@ export function awayCapSeconds(coldPatience: number): number {
 }
 
 /** Advance to a wall-clock observation and return the payout for a gap of at least one minute. */
-export function observeTime(state: GameState, nowMs: number, coldPatience = state.permanent.heritage["Cold Patience"]): AwaySummary | null {
+export function observeTime(state: GameState, nowMs: number, coldPatience = state.permanent.heritage["Cold Patience"], visible = true): AwaySummary | null {
   if (!Number.isSafeInteger(nowMs) || nowMs < 0) throw new RangeError("Invalid wall-clock timestamp");
   if (nowMs <= state.lastSeenMs) return null;
   if (state.lastSeenMs === 0) {
@@ -31,7 +33,7 @@ export function observeTime(state: GameState, nowMs: number, coldPatience = stat
   }
   const elapsedSeconds = (nowMs - state.lastSeenMs) / MILLISECONDS_PER_SECOND;
   if (elapsedSeconds < AWAY_GAP_SECONDS) {
-    step(state, elapsedSeconds);
+    step(state, elapsedSeconds, "active", visible);
     state.lastSeenMs = nowMs;
     return null;
   }
@@ -50,6 +52,8 @@ export function observeTime(state: GameState, nowMs: number, coldPatience = stat
   }
   const flavor = countedSeconds / SECONDS_PER_MINUTE * researchMultiplier(state, "Cold Proof");
   state.flavor = Math.min(VALUE_CAP, startingFlavor + flavor);
+  const quote = quoteBake(state);
+  if (quote) recordMotherRate(state, quote.motherClaimed);
   state.permanent.hasReturnedFromAway = true;
   state.lastSeenMs = nowMs;
   return {

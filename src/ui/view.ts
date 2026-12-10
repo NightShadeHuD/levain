@@ -1,12 +1,13 @@
 import { discard, feed, setHydration } from "../core/actions";
 import { awayCapSeconds, observeTime, type AwaySummary } from "../core/away";
 import { bake, quoteBake } from "../core/bake";
+import { nextGoal } from "../core/goal";
 import { buildingPrices, buy, buyMax } from "../core/buildings";
 import { canAfford } from "../core/cost";
 import {
   BAKE_ELIGIBLE_SHELF, BUILDINGS, BUILDING_NAMES, DISCARD_PERCENTS, DOCTRINE_PREVIEW_TICK, GEAR_NAMES, HERITAGE, HERITAGE_NAMES, HYDRATION_SCALE, JOB_REQUIREMENTS, MAX_HYDRATION, MIN_HYDRATION,
   FORAY_JARS, FORAY_RESEARCH, MONARCH_NAMES, MORALE_STRENGTH_FACTOR, PERCENT_SCALE, RESEARCH, RESEARCH_NAMES, RESOURCE_NAMES, SAVE_MAX_BYTES, SECONDS_PER_MINUTE,
-  STARTING_CELLS, STEP_SECONDS, VALUE_CAP, WORKER_JOBS, WORK_REVEAL_FLOUR, type HeritageName, type Job, type ResearchName, type Tab,
+  MICROS_PER_SECOND, STARTING_CELLS, STEP_MICROS, STEP_SECONDS, VALUE_CAP, WORKER_JOBS, type HeritageName, type Job, type ResearchName, type Tab,
 } from "../core/data";
 import { projectedDoctrine } from "../core/doctrine";
 import { formatAmount, formatCost, type NumberStyle } from "../core/format";
@@ -14,10 +15,12 @@ import { buyGear, clearedShelf, encounterStats, forayCost, gearCost, mayBake, ma
   moldStats, monarchIndex, moraleAllows, overrideMorale, proposedSquad, startForay } from "../core/fridge";
 import { buyHeritage, heritageBonus, heritageCost, heritageUnlocked, retainedResearch } from "../core/heritage";
 import { assign, idleCells } from "../core/jobs";
+import { claimRaisin } from "../core/raisins";
 import { buyResearch, buyTreatise, hasResearch, researchCost, treatiseCost, treatisesUnlocked } from "../core/research";
 import { isShown, unlockedTrials, visibleTabs } from "../core/reveal";
 import { exportText, importText, serialise } from "../core/save";
 import type { GameState, ResourceName } from "../core/state";
+import { bakeAdvisor, latestSplit } from "../core/splits";
 import { step } from "../core/step";
 import type { Access } from "./progress";
 import { JAR_HEIGHT, JAR_WIDTH, jarTimeline, makeJarPainter } from "./scene";
@@ -137,6 +140,13 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
     ? text.outOfReach
     : `${formatCost(price, style)} ${resourceLabels[resource]}`;
 
+  function gameTime(ticks: number): string {
+    const tenths = ticks * (STEP_MICROS * 10 / MICROS_PER_SECOND);
+    const wholeSeconds = Math.floor(tenths / 10);
+    const fraction = tenths % 10 === 0 ? "" : `.${tenths % 10}`;
+    return `${Math.floor(wholeSeconds / SECONDS_PER_MINUTE)}:${String(wholeSeconds % SECONDS_PER_MINUTE).padStart(2, "0")}${fraction}`;
+  }
+
   function watch(update: () => void) {
     updatePanel.push(update);
   }
@@ -233,18 +243,50 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
       if (!feed(state, lastFeed)) return before >= state.flourCap ? text.full : text.feedWait;
       return text.fed(amount(state.resources.flour - before));
     }, true);
-    const goal = element("p", undefined, "detail");
+    const goal = element("p", undefined, "detail goal-line");
+    const goalReading = element("output", undefined, "reading");
+    goalReading.id = "jar-goal";
+    goalReading.tabIndex = 0;
+    const goalExact = element("span", undefined, "exact");
+    goalExact.id = "jar-goal-exact";
+    goalReading.setAttribute("aria-describedby", goalExact.id);
+    goal.append(goalReading, goalExact);
+    const raisinWaiting = element("p", text.raisinWaiting, "detail");
+    const raisinClaim = button(text.claimRaisin, () => {
+      const reward = claimRaisin(state);
+      if (!reward) return text.raisinBlocked;
+      if (reward.kind === "job") return text.raisinJob(jobLabels[reward.job]);
+      if (reward.kind === "gear") return text.raisinGear(reward.gear);
+      return text.raisinProduction;
+    }, true);
+    raisinClaim.addEventListener("click", () => {
+      if (!state.minute.raisin.pending) feedButton.focus();
+    });
     const firstFeed = element("p", text.firstFeed, "starter-line");
     const beliefs = element("p", undefined, "detail");
     watch(() => {
-      goal.hidden = isShown(state, "Work");
-      goal.textContent = text.workGoal(amount(Math.min(state.peakFlour, WORK_REVEAL_FLOUR)), amount(WORK_REVEAL_FLOUR));
+      const target = nextGoal(state);
+      goal.hidden = target === null;
+      if (target) {
+        const current = detailedAmount(target.current);
+        const required = detailedAmount(target.required);
+        const unit = text.goalUnits[target.unit];
+        goalReading.textContent = target.label === "Work" && target.unit === "flour"
+          ? text.workGoal(current, required) : text.goalProgress(target.label, current, required, unit);
+        goalExact.textContent = text.goalExact(target.label, String(target.current), String(target.required), unit);
+        goalReading.title = goalExact.textContent;
+      } else {
+        goalReading.textContent = "";
+        goalExact.textContent = "";
+        goalReading.title = "";
+      }
+      raisinWaiting.hidden = raisinClaim.hidden = !state.minute.raisin.pending;
       firstFeed.hidden = state.tallies.devotion === 0;
       beliefs.hidden = state.ticks < DOCTRINE_PREVIEW_TICK;
       beliefs.textContent = beliefs.hidden ? "" : state.doctrine
         ? text.doctrineSettled(state.doctrine) : text.doctrinePreview(projectedDoctrine(state));
     });
-    panel.append(stats, feedButton, goal, firstFeed, beliefs);
+    panel.append(stats, feedButton, goal, raisinWaiting, raisinClaim, firstFeed, beliefs);
   }
 
   function assignmentRow(job: Job) {
@@ -458,6 +500,13 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
     const result = element("p");
     result.setAttribute("role", "status");
     const grudges = element("p");
+    const split = element("p", undefined, "detail batch-split");
+    const splitReading = element("output", undefined, "reading");
+    splitReading.tabIndex = 0;
+    const splitExact = element("span", undefined, "exact");
+    splitExact.id = "fridge-split-exact";
+    splitReading.setAttribute("aria-describedby", splitExact.id);
+    split.append(splitReading, splitExact);
     const forayControls = element("div", undefined, "item");
     const forayShelf = element("input");
     forayShelf.type = "number";
@@ -488,6 +537,30 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
       const names = MONARCH_NAMES.filter((_, index) => state.permanent.monarchGrudges[index]);
       grudges.hidden = names.length === 0;
       grudges.textContent = names.length ? `${text.monarchGrudges} · ${names.join(", ")}` : "";
+      const latest = latestSplit(state);
+      split.hidden = latest === null;
+      split.classList.remove("split-ahead", "split-behind", "split-matched");
+      if (latest) {
+        const bestTicks = latest.difference === null ? null : latest.ticks - latest.difference;
+        if (latest.difference === null) splitReading.textContent = text.splitFirst(latest.shelf, gameTime(latest.ticks));
+        else if (latest.difference < 0) {
+          splitReading.textContent = text.splitAhead(latest.shelf, gameTime(-latest.difference));
+          split.classList.add("split-ahead");
+        } else if (latest.difference > 0) {
+          splitReading.textContent = text.splitBehind(latest.shelf, gameTime(latest.difference));
+          split.classList.add("split-behind");
+        } else {
+          splitReading.textContent = text.splitMatched(latest.shelf);
+          split.classList.add("split-matched");
+        }
+        splitExact.textContent = text.splitExact(latest.ticks, latest.ticks / (1 / STEP_SECONDS), bestTicks,
+          bestTicks === null ? null : bestTicks / (1 / STEP_SECONDS));
+        splitReading.title = splitExact.textContent;
+      } else {
+        splitReading.textContent = "";
+        splitReading.title = "";
+        splitExact.textContent = "";
+      }
       const cleared = clearedShelf(fridge);
       const cost = forayCost(state, forayShelf.valueAsNumber);
       forayControls.hidden = !hasResearch(state, FORAY_RESEARCH) || foray !== null;
@@ -530,7 +603,7 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
       strainDrop.hidden = !announcement;
     });
     panel.append(location, arrival, mold, moldReading, squadBar, squadReading, fight, march, banked, strainDrop,
-      result, grudges, forayControls,
+      result, split, grudges, forayControls,
       assignmentRow("guard"), element("h3", text.gear, "combat-gear-heading"));
     for (const gear of GEAR_NAMES) {
       const item = element("div", undefined, "item");
@@ -559,6 +632,13 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
     const goal = element("p");
     const banked = element("p");
     const quote = element("p");
+    const advisor = element("p", undefined, "detail bake-advisor");
+    const advisorReading = element("output", undefined, "reading");
+    advisorReading.tabIndex = 0;
+    const advisorExact = element("span", undefined, "exact");
+    advisorExact.id = "bake-advisor-exact";
+    advisorReading.setAttribute("aria-describedby", advisorExact.id);
+    advisor.append(advisorReading, advisorExact);
     const memory = new Set<ResearchName>();
     const memoryChoices = element("fieldset", undefined, "memory-choices");
     const memoryCount = element("p", undefined, "detail");
@@ -628,16 +708,21 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
       const result = quoteBake(state);
       if (!result) {
         quote.remove();
+        advisor.remove();
         memoryChoices.remove();
         actions.remove();
         return;
       }
       quote.textContent = text.bakeQuote(amount(result.size), result.kind, detailedAmount(result.motherClaimed));
       quote.title = text.bakeQuote(String(result.size), result.kind, String(result.motherClaimed));
+      const rates = bakeAdvisor(state, result.motherClaimed);
+      advisorReading.textContent = text.bakeRates(detailedAmount(rates.current), detailedAmount(rates.best), rates.peaked);
+      advisorExact.textContent = text.bakeRatesExact(rates.current, rates.best, rates.peaked);
+      advisorReading.title = advisorExact.textContent;
       const limit = heritageBonus(state, "Memory");
       memoryChoices.hidden = limit === 0 || state.research.length === 0;
       memoryCount.textContent = text.memoryCount(memory.size, limit);
-      if (!actions.isConnected) panel.append(quote, memoryChoices, actions);
+      if (!actions.isConnected) panel.append(quote, advisor, memoryChoices, actions);
       review.hidden = reviewing;
       confirm.hidden = cancel.hidden = !reviewing;
     });
@@ -801,9 +886,9 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
   render();
   sceneFrame(0);
   return {
-    observe(nowMs: number) {
+    observe(nowMs: number, visible = true) {
       if (!canPlay()) return null;
-      const summary = observeTime(state, nowMs);
+      const summary = observeTime(state, nowMs, undefined, visible);
       if (summary) showReturn(summary);
       render();
       return summary;

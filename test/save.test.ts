@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { feed, setHydration } from "../src/core/actions";
 import { buy } from "../src/core/buildings";
-import { SAVE_MAX_BYTES, SAVE_VERSION } from "../src/core/data";
+import { RAISIN_RNG_SALT, SAVE_MAX_BYTES, SAVE_VERSION } from "../src/core/data";
 import { encounterStats, moldStats } from "../src/core/fridge";
 import { nextFloat } from "../src/core/rng";
 import { updateReveal } from "../src/core/reveal";
@@ -11,13 +11,20 @@ import { newGame, newPermanentProgress } from "../src/core/state";
 import { step } from "../src/core/step";
 import { discoverStrain, moveStrain } from "../src/core/strains";
 
+function expectedMinute(rngState: number) {
+  return {
+    raisin: { rng: { state: rngState }, remainingTicks: 0, carryMicros: 0, pending: false },
+    boost: null, raisinsCaught: 0, splits: {}, bestSplits: {}, highRate: 0, highRateTick: 0, bestRate: 0,
+  };
+}
+
 test("save: version 12 keeps Heritage and starts an empty strain inventory", () => {
   const v12 = readFileSync(new URL("./fixtures/save-v12.json", import.meta.url), "utf8");
   const migrated = deserialise(v12);
   const old = JSON.parse(v12);
   expect(migrated).toEqual({
     ok: true, state: { ...old, version: SAVE_VERSION, fridge: { ...old.fridge, foray: null, monarchResult: null },
-      permanent: { ...newPermanentProgress(), ...old.permanent } },
+      permanent: { ...newPermanentProgress(), ...old.permanent }, minute: expectedMinute(10 ^ RAISIN_RNG_SALT) },
   });
   if (!migrated.ok) throw new Error(migrated.problem);
   expect(deserialise(serialise(migrated.state))).toEqual(migrated);
@@ -111,6 +118,7 @@ test("save: every old version migrates", () => {
   const fixture = readFileSync(new URL("./fixtures/save-v1.json", import.meta.url), "utf8");
   const expected = newGame(1);
   step(expected, 30);
+  expected.minute = expectedMinute(1 ^ RAISIN_RNG_SALT);
   for (let time = 30000; time < 30007; time += 1) feed(expected, time);
   expected.devotionBursts = 7;
   expect(deserialise(fixture)).toEqual({ ok: true, state: expected });
@@ -242,7 +250,8 @@ test("save: version 9 keeps its clock and starts with no Flavor", () => {
   if (!migrated.ok) throw new Error(migrated.problem);
   const old = JSON.parse(v9);
   expect(migrated.state).toEqual({ ...old, version: SAVE_VERSION, flavor: 0,
-    fridge: { ...old.fridge, foray: null, monarchResult: null }, permanent: newPermanentProgress() });
+    fridge: { ...old.fridge, foray: null, monarchResult: null }, permanent: newPermanentProgress(),
+    minute: expectedMinute(9 ^ RAISIN_RNG_SALT) });
   expect(deserialise(serialise(migrated.state))).toEqual(migrated);
 });
 
@@ -252,7 +261,7 @@ test("save: version 10 keeps a bake-ready batch and starts an empty rack", () =>
   if (!migrated.ok) throw new Error(migrated.problem);
   const old = JSON.parse(v10);
   expect(migrated.state).toEqual({ ...old, version: SAVE_VERSION, fridge: { ...old.fridge, foray: null, monarchResult: null },
-    permanent: { ...newPermanentProgress(), hasReturnedFromAway: true } });
+    permanent: { ...newPermanentProgress(), hasReturnedFromAway: true }, minute: expectedMinute(10 ^ RAISIN_RNG_SALT) });
   expect(deserialise(serialise(migrated.state))).toEqual(migrated);
 });
 
@@ -278,7 +287,8 @@ test("save: version 11 adds Heritage without changing the loaf or Mother", () =>
   if (!migrated.ok) throw new Error(migrated.problem);
   const previous = JSON.parse(v11);
   expect(migrated.state).toEqual({ ...previous, version: SAVE_VERSION, fridge: { ...previous.fridge, foray: null, monarchResult: null },
-    permanent: { ...newPermanentProgress(), ...previous.permanent, hasReturnedFromAway: true } });
+    permanent: { ...newPermanentProgress(), ...previous.permanent, hasReturnedFromAway: true },
+    minute: expectedMinute(10 ^ RAISIN_RNG_SALT) });
   migrated.state.permanent.heritage.Memory = 2;
   expect(deserialise(serialise(migrated.state))).toEqual(migrated);
   migrated.state.permanent.heritage.Memory = 11;
@@ -296,6 +306,57 @@ test("save: a newer version is refused", () => {
   expect(active).toEqual(before);
 });
 
+test("save: version 14 adds the isolated minute stream", () => {
+  const v14 = readFileSync(new URL("./fixtures/save-v14.json", import.meta.url), "utf8");
+  const old = JSON.parse(v14);
+  expect(deserialise(v14)).toEqual({
+    ok: true, state: { ...old, version: SAVE_VERSION, minute: expectedMinute(10 ^ RAISIN_RNG_SALT) },
+  });
+});
+
+test("save: minute timers and fifth-shelf splits reject invalid fields", () => {
+  const state = newGame(4);
+  const invalid = [
+    [{ ...state.minute, raisin: { ...state.minute.raisin, pending: true, remainingTicks: 1 } }, /Invalid raisin timer/],
+    [{ ...state.minute, raisin: { ...state.minute.raisin, carryMicros: 100_000 } }, /Invalid raisin timer/],
+    [{ ...state.minute, boost: { job: "miller", ticks: 301 } }, /Invalid raisin job boost/],
+    [{ ...state.minute, splits: { 4: 1 } }, /Invalid split shelf/],
+    [{ ...state.minute, highRateTick: 1 }, /Invalid bake peak time/],
+  ] as const;
+  for (const [minute, problem] of invalid) {
+    expect(deserialise(JSON.stringify({ ...state, minute })))
+      .toMatchObject({ ok: false, problem: expect.stringMatching(problem) });
+  }
+});
+
+test("save: split records stay within their frontier and order", () => {
+  const state = newGame(15);
+  state.ticks = 10;
+  state.fridge.shelf = 6;
+  state.bestShelf = 5;
+  const bad = [
+    [{ splits: { 10: 1 } }, /Invalid split shelf/],
+    [{ bestSplits: { 10: 1 } }, /Invalid split shelf/],
+  ] as const;
+  for (const [change, problem] of bad) {
+    expect(deserialise(JSON.stringify({ ...state, minute: { ...state.minute, ...change } })))
+      .toMatchObject({ ok: false, problem: expect.stringMatching(problem) });
+  }
+  const ordered = structuredClone(state);
+  ordered.fridge.shelf = 11;
+  ordered.bestShelf = 10;
+  expect(deserialise(JSON.stringify({ ...ordered,
+    minute: { ...ordered.minute, splits: { 5: 4, 10: 3 } } })))
+    .toMatchObject({ ok: false, problem: expect.stringMatching(/ordered by shelf/) });
+  expect(deserialise(JSON.stringify({ ...ordered,
+    minute: { ...ordered.minute, splits: { 5: 4, 10: 4 } } })))
+    .toMatchObject({ ok: false, problem: expect.stringMatching(/ordered by shelf/) });
+  state.bestShelf = 20;
+  state.fridge.shelf = 1;
+  state.minute.bestSplits = { 5: 100, 20: 2_000 };
+  expect(deserialise(serialise(state))).toEqual({ ok: true, state });
+});
+
 test("save: invalid types and inconsistent fields are refused", () => {
   const original = newGame(8);
   const cases = [
@@ -308,6 +369,9 @@ test("save: invalid types and inconsistent fields are refused", () => {
     [{ ...original, cells: 11 }, /cells exceed housing/],
     [{ ...original, resources: { ...original.resources, sugar: 501 } }, /flourCap/],
     [{ ...original, feedTimes: [100, 99] }, /Feed timestamps/],
+    [{ ...original, research: ["Diastase", "Diastase"] }, /Duplicate research name/],
+    [{ ...original, revealed: [...original.revealed, "Jar"] }, /duplicate tab/],
+    [{ ...original, unexpectedRoot: true }, /Unknown field unexpectedRoot/],
     [{ ...original, feedTimes: [100, 1100] }, /less than one second/],
     [{ ...original, jobs: { ...original.jobs, ponderer: 11 } }, /assignments exceed cells/],
     [{ ...original, jobs: { ...original.jobs, sourer: 1 } }, /jobs\.sourer requires Symbiosis/],

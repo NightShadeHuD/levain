@@ -73,6 +73,9 @@ if (app) {
   function observeVisible() {
     if (!document.hidden && game.observe(wallNow())) progress.save();
   }
+  function observeReturn() {
+    if (!document.hidden && game.observe(wallNow(), false)) progress.save();
+  }
 
   const progress = createProgress({
     storage: () => localStorage,
@@ -84,7 +87,7 @@ if (app) {
     access: mode => {
       game.setAccess(mode);
       if (mode === "writer") void requestPersistence(window.navigator.storage);
-      if (mode === "writer" || mode === "manual") observeVisible();
+      if (mode === "writer" || mode === "manual") observeReturn();
     },
     warning: game.warn,
   });
@@ -99,7 +102,7 @@ if (app) {
     if (document.hidden) {
       game.observe(wallNow());
       progress.save();
-    } else observeVisible();
+    } else observeReturn();
     clock.reset();
   });
   window.addEventListener("storage", event => {

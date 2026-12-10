@@ -3,6 +3,7 @@ import { clearedShelf, mayBake } from "./fridge";
 import { heritageBonus, retainedResearch } from "./heritage";
 import { recordBakeReveal, recordShelfMilestone, revealTab, updateReveal } from "./reveal";
 import { assertPlayableState, newGame, type GameState, type Loaf } from "./state";
+import { carryMinuteProgress } from "./splits";
 import { strainSporeValue } from "./strains";
 
 const lastingTabs: readonly Tab[] = ["Heritage", "Trials", "Strains", "Bakery", "Chronicle", "Crumb Shots"];
@@ -48,6 +49,7 @@ export function bake(state: GameState, memory: readonly ResearchName[] = []): Ba
   }));
   const next: GameState = {
     ...newGame(state.rng.state),
+    minute: carryMinuteProgress(state, loaf.motherClaimed),
     saveCounter: state.saveCounter,
     lastSeenMs: state.lastSeenMs,
     feedTimes: [...state.feedTimes],

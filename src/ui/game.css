@@ -47,10 +47,13 @@ body { margin: 0; }
 .game button.primary { border: 1px solid var(--primary); border-radius: var(--pill); padding-inline: var(--space-lg); background: var(--primary); color: var(--on-primary); }
 .game :focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-gap); }
 .game .primary:focus-visible { box-shadow: 0 0 0 var(--focus-width) var(--black), 0 0 0 var(--space-xxs) var(--white); }
+.game .split-ahead, .game .split-matched { color: var(--success); }
+.game .split-behind { color: var(--error); }
 .game input[type="range"] { inline-size: 100%; min-block-size: var(--target); accent-color: var(--accent); }
 
 .metrics { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-xs) var(--space-lg); margin-block: 0 var(--space-lg); }
 .metrics dd { position: relative; margin: 0; text-align: end; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.goal-line, .batch-split, .bake-advisor { position: relative; }
 .reading { font-weight: 600; }
 .exact { display: none; position: absolute; z-index: 1; inset-inline-end: 0; max-inline-size: min(65vw, 28ch); inline-size: max-content; padding: var(--space-xs); background: var(--raised); border: 1px solid var(--control-line); border-radius: var(--radius); font-size: var(--detail-size); }
 .reading:hover + .exact, .reading:focus + .exact { display: block; }
