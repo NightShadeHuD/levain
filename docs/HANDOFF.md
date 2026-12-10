@@ -23,19 +23,20 @@ finding**: say so, do not reconcile it silently.
 ## 3. Current state
 
 ```
-REVISION:   T-17 done at 79c96eb, 2026-12-09
-SUITE:      119 passed, 0 failed, 0 skipped (tracked floor 119)
-GATES:      19 of 25 passed, 6 unconfigured, both T-17 breaks caught. See SPEC §5 for the commands and pacing measurements.
-CREW:       Codex builds and self-reviews. Record the review in the crew log.
-NEXT:       T-18 (Heritage purchase panel and Memory choices). Write its brief before coding.
-NOT DONE:   T-18 and later rows.
+REVISION:   T-18 done at 714b6ce, 2026-12-09
+SUITE:      121 passed, 0 failed, 0 skipped (tracked floor 121)
+GATES:      19 of 25 passed, 6 unconfigured, both T-18 breaks caught. See SPEC §5 for the commands and pacing measurements.
+CREW:       Owner requested local builders. Codex writes briefs, reviews changes and runs the gates.
+NEXT:       T-19 (heirloom strains). Write its brief before coding.
+NOT DONE:   T-19 and later rows.
 ```
 
 ## 4. Next action
 
 ```
-T-18: show exact Heritage prices and effects and let players choose which research Memory keeps.
-Use the core quote and prerequisite checks. Verify the full flow in the browser.
+T-19: build seeded Monarch drops, bonuses, strain slots, keepsakes, scrap and reroll.
+Ollama is installed. Its default model cache was empty and no server was listening when checked.
+Use a local model once its weights are available. Review the strain save and bake transition against their tests.
 Safety: keep the existing tests and floor protection. Every configured gate must reach a verdict.
 ```
 

@@ -258,7 +258,7 @@ row's State when it changes. Strike a dropped task through with the reason, and 
 | T-15 | 3 Baking | Bake: the gate, what is kept, claimed Mother, a loaf record. **Risk: high.** | AC-30, AC-31, AC-32 | D-6 | done at `7f239cb` |
 | T-16 | 3 Baking | Heritage, including Memory. **Risk: medium.** | AC-33, AC-34, AC-69 | D-7 | done at `decf1a6` |
 | T-17 | 3 Baking | The pacing bot (`npm run sim`) and tuning of `data.ts` until design section 16's targets hold. **Risk: medium.** | AC-35 | D-7 | done at `79c96eb` |
-| T-18 | 3 Baking | The page: Bake and Heritage tabs, with exact numbers before each purchase. **Risk: low.** | AC-20 | D-11 | ☐ |
+| T-18 | 3 Baking | The page: Bake and Heritage tabs, with exact numbers before each purchase. **Risk: low.** | AC-20 | D-11 | done at `714b6ce` |
 | T-19 | 4 Depth | Heirloom strains: drops, tiers, bonuses, names, slots, scrap, reroll. **Risk: medium.** | AC-24, AC-38, AC-39, AC-40, AC-67, AC-75, AC-78 | D-5, D-7 | ☐ |
 | T-33 | 4 Depth | Forays and Mold Monarch names, lines and grudges (design 5.6, 5.7). **Risk: low.** | AC-66, AC-67 | D-7 | ☐ |
 | T-36 | 4 Depth | Minute to minute: the next-goal line, raisins, splits and the bake advisor (design 18). **Risk: low.** | AC-79, AC-80, AC-81, AC-88 | D-7 | ☐ |
@@ -309,3 +309,4 @@ State is one of: ☐ not started, in progress, done at `<sha>`, ~~dropped~~ with
 | 2026-12-09 | `910231d` with T-17 bot before tuning | `npm run sim` | Fermentation 2.33 min, Fridge 7.67 min, shelf 10 in 26.50 and 24.73 min, first Mother 30. Three target failures, exit 1. | T-17 baseline |
 | 2026-12-09 | `79c96eb` | `npm run sim` | Fermentation 2.33 min, Fridge 8.67 min, shelf 10 in 31.37 and 24.70 min. Five first-bake Heritage levels, eight career bests in ten bakes, 2,235 of 2,235 cells after an hour. Printed `pacing: all targets met`, exit 0. | T-17 |
 | 2026-12-09 | `79c96eb` | `SUITE_TIMEOUT=15 PLANTED_SECONDS=full bash tests/gates.sh --breaks-from docs/briefs/T-17.md` | 119 tests executed, 0 failed, 0 skipped, floor 119. Two named regressions caught. 19 of 25 gates passed, six unconfigured. | T-17 |
+| 2026-12-09 | `714b6ce` | `SUITE_TIMEOUT=15 PLANTED_SECONDS=full bash tests/gates.sh --breaks-from docs/briefs/T-18.md` | 121 tests executed, 0 failed, 0 skipped, floor 121. Two named regressions caught. 19 of 25 gates passed, six unconfigured. Chrome verified exact Memory prices and the selected research after baking. | T-18 |
