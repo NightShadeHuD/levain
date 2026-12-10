@@ -23,20 +23,20 @@ finding**: say so, do not reconcile it silently.
 ## 3. Current state
 
 ```
-REVISION:   T-36 done at d4eb61f, 2026-12-10
-SUITE:      160 passed, 0 failed, 0 skipped (tracked floor 160)
-GATES:      19 of 25 passed, 6 unconfigured, 7 T-36 breaks caught. SPEC §5 records the commands and simulation.
+REVISION:   T-38 done at f7b23c3, 2026-12-10
+SUITE:      168 passed, 0 failed, 0 skipped (tracked floor 168)
+GATES:      19 of 25 passed, 6 unconfigured, 7 T-38 breaks caught. SPEC §5 records the commands and simulation.
 CREW:       Low-effort GPT builders, a separate reviewer and Codex directing and verifying each task.
-NEXT:       T-38 (Fridge scene, Monarch portraits and the Great Rising). Write its brief first.
-NOT DONE:   T-38 and later rows. The Strains controls belong to T-25.
+NEXT:       T-39 (Wall of the Risen, cell thoughts and the Feast). Write its brief first.
+NOT DONE:   T-39 and later rows. The Strains controls belong to T-25.
 ```
 
 ## 4. Next action
 
 ```
-T-38 covers the Fridge scene, Monarch portraits and the Great Rising from design §19.
-Use the existing scene, sprite and motion owners. Give a bounded brief to a low-effort GPT builder and have a separate reviewer check the diff.
-Run the full gates and sample the new scenes in Chrome before recording the task as done.
+T-39 covers the Wall of the Risen, cell thoughts and the Feast from design §20.
+Use the existing Fridge and scene owners. Cover lasting Wall records, keyboard access for thoughts and Feast parity through time away.
+Give the brief to a low-effort GPT builder. A separate reviewer checks the diff before the full gates.
 ```
 
 Work rules for every task:

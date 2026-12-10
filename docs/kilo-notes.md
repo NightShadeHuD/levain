@@ -377,3 +377,18 @@ In Chrome, Enter claimed a raisin and returned focus to Feed. A one-tick split r
 19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
   6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
 ```
+
+### 2026-12-10 T-38: draw the Fridge and the Great Rising
+
+The Fridge uses the existing canvas. It draws the guards, the eight coded Monarch portraits and damage from the current encounter. It keeps the dialogue in the panel if a canvas fails. A successful bake starts the four-second Great Rising. The save is already committed when the skip button appears. Reduced motion shows the final scene as a still.
+
+GPT-6.2 Sol built the task at low effort. GPT-6.1 Sol reviewed the final changes and found no Important issues. Director review caught the missing no-canvas dialogue, which the builder restored and tested.
+
+Chrome showed Lord Rhizopus, his line and live damage in the Fridge at 1280 pixels. At 390 pixels Enter skipped the Great Rising, moved focus to Jar and left the new loaf saved. With reduced motion the canvas images were byte-identical 450 ms apart.
+
+`SUITE_TIMEOUT=15 PLANTED_SECONDS=full bash tests/gates.sh --breaks-from docs/briefs/T-38.md` reported `168 tests, 168 executed, 0 failed, 0 skipped` and caught all seven named regressions. `npm run sim` printed `pacing: all targets met`.
+
+```text
+19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
+  6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
+```

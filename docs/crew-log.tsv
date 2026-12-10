@@ -26,3 +26,4 @@ date	task	risk	model	effort	attempts	gate result	input	cache-write	cache-read	ou
 2026-12-10T02:44:14Z	T-19	medium	gpt-6-luna, qwen2.5-coder:14b, Codex	low (Luna)	1	gates exit 0: 19 of 25 pass, 6 unconfigured, 7 named breaks caught	-	-	-	-	0 after Codex corrected the draft tier rules and checked saves, drops, and bake carryover
 2026-12-10T02:55:37Z	T-33	low	gpt-6-luna, qwen2.5-coder:14b, Codex	low (Luna)	4	gates exit 0: 19 of 25 pass, 6 unconfigured, 6 named breaks caught	-	-	-	-	0 after Codex fixed the historical migrations and checked the saved Foray and parked frontier
 2026-12-10T18:35:00Z	T-36	low	gpt-6-luna, Codex	low (Luna)	2	gates exit 0: 19 of 25 pass, 6 unconfigured, 7 named breaks caught	-	-	-	-	10 initial Important findings (gpt-6.2-sol), all fixed and verified in the final tree
+2026-12-10T19:19:11Z	T-38	low	gpt-6.2-sol	low	1	gates exit 0: 19 of 25 pass, 6 unconfigured, 7 named breaks caught	-	-	-	-	0 Important findings in final gpt-6.1-sol review
