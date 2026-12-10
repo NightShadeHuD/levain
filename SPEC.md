@@ -261,7 +261,7 @@ row's State when it changes. Strike a dropped task through with the reason, and 
 | T-18 | 3 Baking | The page: Bake and Heritage tabs, with exact numbers before each purchase. **Risk: low.** | AC-20 | D-11 | done at `714b6ce` |
 | T-19 | 4 Depth | Heirloom strains: drops, tiers, bonuses, names, slots, scrap, reroll. **Risk: medium.** | AC-24, AC-38, AC-39, AC-40, AC-67, AC-75, AC-78 | D-5, D-7 | done at `f57269f` |
 | T-33 | 4 Depth | Forays and Mold Monarch names, lines and grudges (design 5.6, 5.7). **Risk: low.** | AC-66, AC-67 | D-7 | done at `22c388c` |
-| T-36 | 4 Depth | Minute to minute: the next-goal line, raisins, splits and the bake advisor (design 18). **Risk: low.** | AC-79, AC-80, AC-81, AC-88 | D-7 | ☐ |
+| T-36 | 4 Depth | Minute to minute: the next-goal line, raisins, splits and the bake advisor (design 18). **Risk: low.** | AC-79, AC-80, AC-81, AC-88 | D-7 | done at `d4eb61f` |
 | T-38 | 4 Depth | The Fridge scene, Monarch portraits and the Great Rising (design 19). **Risk: low.** | AC-84 | D-1 | ☐ |
 | T-39 | 4 Depth | The Wall of the Risen, cell thoughts and the Feast (design 20). **Risk: low.** | AC-89, AC-90, AC-87 | D-7 | ☐ |
 | T-20 | 4 Depth | The Bakery: loaves, the window, variety, full rows, the 8 arrangements of design 9.1, the rack's limit. **Risk: medium.** | AC-41, AC-42, AC-43, AC-86 | D-7 | ☐ |
@@ -314,3 +314,5 @@ State is one of: ☐ not started, in progress, done at `<sha>`, ~~dropped~~ with
 | 2026-12-09 | `f57269f` | `npm run sim` | `pacing: all targets met`. First bake at 31.38 minutes, second at 24.70 minutes. | T-19 |
 | 2026-12-09 | `22c388c` | `SUITE_TIMEOUT=15 PLANTED_SECONDS=full bash tests/gates.sh --breaks-from docs/briefs/T-33.md` | 138 tests executed, 0 failed, 0 skipped, floor 138. All five Foray and Monarch regressions caught. 19 of 25 gates passed, six unconfigured. | T-33 |
 | 2026-12-09 | `22c388c` | `npm run sim` | `pacing: all targets met`. First bake at 31.38 minutes, second at 24.70 minutes. | T-33 |
+| 2026-12-10 | `d4eb61f` | `SUITE_TIMEOUT=15 PLANTED_SECONDS=full bash tests/gates.sh --breaks-from docs/briefs/T-36.md` | 160 tests executed, 0 failed, 0 skipped, floor 160. Seven named regressions caught. 19 of 25 gates passed, six unconfigured. | T-36 |
+| 2026-12-10 | `d4eb61f` | `npm run sim` | `pacing: all targets met`. First bake at 31.38 minutes, second at 24.70 minutes. | T-36 |

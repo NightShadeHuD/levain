@@ -23,20 +23,20 @@ finding**: say so, do not reconcile it silently.
 ## 3. Current state
 
 ```
-REVISION:   T-33 done at 22c388c, 2026-12-09
-SUITE:      138 passed, 0 failed, 0 skipped (tracked floor 138)
-GATES:      19 of 25 passed, 6 unconfigured, 6 T-33 breaks caught. SPEC §5 records the commands and simulation.
-CREW:       Low-effort GPT-6 Luna drafted the Foray save fields. Local Qwen supplied lines. Codex integrated and verified both.
-NEXT:       T-36 (next goal, raisins, splits and bake advisor). Write its brief before coding.
-NOT DONE:   T-36 and later rows. The Strains controls belong to T-25.
+REVISION:   T-36 done at d4eb61f, 2026-12-10
+SUITE:      160 passed, 0 failed, 0 skipped (tracked floor 160)
+GATES:      19 of 25 passed, 6 unconfigured, 7 T-36 breaks caught. SPEC §5 records the commands and simulation.
+CREW:       Low-effort GPT builders, a separate reviewer and Codex directing and verifying each task.
+NEXT:       T-38 (Fridge scene, Monarch portraits and the Great Rising). Write its brief first.
+NOT DONE:   T-38 and later rows. The Strains controls belong to T-25.
 ```
 
 ## 4. Next action
 
 ```
-T-36 covers the next-goal line, raisins, splits and the bake advisor in design §18.
-Read its row and tests first. Write the brief and split the work into small pieces before coding.
-Local Qwen can draft a small table or helper. Codex verifies its output and runs the full gates.
+T-38 covers the Fridge scene, Monarch portraits and the Great Rising from design §19.
+Use the existing scene, sprite and motion owners. Give a bounded brief to a low-effort GPT builder and have a separate reviewer check the diff.
+Run the full gates and sample the new scenes in Chrome before recording the task as done.
 ```
 
 Work rules for every task:

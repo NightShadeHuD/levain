@@ -362,3 +362,18 @@ Luna drafted the Foray save fields. Codex fixed how the early migrations constru
 19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
   6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
 ```
+
+### 2026-12-10 T-36: show goals and splits, claim raisins and read bake rates
+
+The Jar tracks the nearest unlock. A raisin arrives on a separate visible-play clock and waits for a claim, including across bakes. The Fridge compares fifth-shelf arrivals with previous bakes. The Bake panel shows the quoted claim, current Mother per minute and the best recorded bake rate. Version 15 saves the timer and records. The version 14 fixture still loads.
+
+Two low-effort Luna builders finished the core and browser passes. A separate GPT-6.2 Sol reviewer found ten issues across those passes. Follow-up work covered fractional visible time, reachable gear rewards, valid split saves and timing, and exact values on focus. Codex added coverage for a Foray upgrade while regular combat is blocked. The first full gate run found that the tests did not cover the default visibility argument. The second run caught that mutation.
+
+In Chrome, Enter claimed a raisin and returned focus to Feed. A one-tick split read `0:00.1 ahead`. The exact Bake rate appeared on keyboard focus and simulated touch at 390 pixels. The panel fit without horizontal scrolling.
+
+`SUITE_TIMEOUT=15 PLANTED_SECONDS=full bash tests/gates.sh --breaks-from docs/briefs/T-36.md` reported `160 tests, 160 executed, 0 failed, 0 skipped` and caught all seven named regressions. `npm run sim` printed `pacing: all targets met`.
+
+```text
+19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
+  6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
+```
