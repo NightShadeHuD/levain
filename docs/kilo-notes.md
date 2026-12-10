@@ -323,3 +323,16 @@ I raised the research prices of Acid Wall, Levain Build and Gluten Weaving. I st
 19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
   6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
 ```
+
+### 2026-12-09 T-18: buy Heritage and choose Memory in the browser
+
+Heritage shows the exact price, current effect and next effect before each purchase. Bake shows owned research in table order, explains locked choices and submits the selected set to the core.
+
+Chrome showed Memory at 15 and then 20.25 Mother. I selected Diastase and Fermentation with the keyboard and verified the new save kept exactly those two. I inspected light Heritage at 1280 × 850 and dark Bake at 390 × 844. The compact view had no horizontal overflow.
+
+`SUITE_TIMEOUT=15 PLANTED_SECONDS=full bash tests/gates.sh --breaks-from docs/briefs/T-18.md` reported `121 tests, 121 executed, 0 failed, 0 skipped` and caught both T-18 mutations.
+
+```text
+19 of 25 GATE(S) PASSED: 19 ran, 6 skipped as unconfigured
+  6 skipped gate(s) are rules this project does NOT check; the count names how many ran.
+```

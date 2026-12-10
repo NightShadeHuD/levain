@@ -1,4 +1,4 @@
-import { DOCTRINE_FACTORS, PERCENT_SCALE, type BuildingName, type Doctrine, type DoctrineEffect, type Job, type ResearchName, type Tab } from "../core/data";
+import { DOCTRINE_FACTORS, PERCENT_SCALE, type BuildingName, type Doctrine, type DoctrineEffect, type HeritageName, type Job, type ResearchName, type Tab } from "../core/data";
 
 const doctrineEffectLabels: Record<DoctrineEffect, string> = {
   feed: "Feed", flour: "Flour", murmurs: "Murmurs", researchCost: "Research cost",
@@ -92,8 +92,21 @@ export const text = {
   bakeFinished: (kind: string) => `Baked a ${kind}. The next batch has started.`,
   bakeSaveFailed: "The bake could not be saved. Your current batch is still open.",
   bakeUnavailable: "Clear shelf 10 before baking this batch.",
+  keepResearch: "Keep research",
+  memoryCount: (count: number, limit: number) => `${count} of ${limit} selected for the next batch.`,
+  memoryNeeded: "Required by selected research.",
+  memoryFull: "Memory is full.",
   rackSold: (kind: string, size: string) => `Sold a size ${size} ${kind} to make room on the rack.`,
   motherBalance: (value: string) => `${value} Mother available.`,
+  heritageBought: (name: string) => `${name} upgraded.`,
+  buyHeritage: (name: string) => `Buy ${name}`,
+  heritagePrice: (price: string) => `${price} Mother`,
+  heritageLevel: (level: number) => `Level ${level}`,
+  heritageMax: "Maximum level reached.",
+  heritageNeedsBakes: (bakes: number) => `Opens after ${bakes} ${bakes === 1 ? "bake" : "bakes"}.`,
+  heritageNeedsShelf: (shelf: number) => `Opens after clearing shelf ${shelf}.`,
+  heritageNeedsAway: "Opens after the first return from time away.",
+  heritageNeedsStrain: "Opens after finding the first strain.",
   rackCount: (value: string) => `${value} loaves on the rack.`,
   latestLoaf: (kind: string, size: string) => `Latest on the rack: size ${size} ${kind}.`,
   availableTrials: (names: string) => `Available trials: ${names}.`,
@@ -128,6 +141,12 @@ export const text = {
   importFailed: (reason: string) => `Save could not be opened. ${reason}`,
   actionFailed: (reason: string) => `Action unavailable. ${reason}`,
   panelUnavailable: "This panel has no actions yet.",
+};
+
+export const heritageEffectLabels: Record<HeritageName, string> = {
+  Vigor: "Growth", Appetite: "Flour output", Insight: "Murmurs output", Acidity: "Guard attack", Crust: "Guard HP",
+  Memory: "Research kept", Thrift: "Building cost multiplier", "Cold Patience": "Time away cap", Sharing: "Mother from Crocks",
+  "Head Start": "Starting cells and housing", Lineage: "Keepsake slots",
 };
 
 export const tabLabels: Record<Tab, string> = {

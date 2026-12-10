@@ -71,6 +71,11 @@ body { margin: 0; }
 .job-label { font-weight: 600; }
 .setting { display: grid; gap: var(--space-xs); margin-block: var(--space-sm); }
 .setting textarea { resize: vertical; overflow-wrap: anywhere; }
+.memory-choices { padding: 0; border: 0; margin: var(--space-lg) 0; }
+.memory-choices legend { font-weight: 600; }
+.memory-option { display: flex; align-items: center; gap: var(--space-xs); min-block-size: var(--target); }
+.memory-option input { accent-color: var(--accent); }
+.memory-option + .detail:empty { display: none; }
 
 @media (max-width: 760px) {
   .game { padding: var(--space-lg) var(--space-sm); }

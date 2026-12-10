@@ -456,3 +456,55 @@ test("bake: confirmation creates one loaf and returns to the Jar", () => {
   control(app, "Bakery").click();
   expect(app.textContent).toContain("Latest on the rack: size 10 Boule.");
 });
+
+test("heritage: the page quotes the exact price before spending Mother", () => {
+  const app = root();
+  const state = newGame(1);
+  state.revealed.push("Heritage");
+  state.permanent.bakes = 1;
+  state.permanent.mother = 6.75;
+  state.permanent.heritage.Insight = 1;
+  mountGame(app, { state, now: () => 1000 });
+  control(app, "Heritage").click();
+  const insight = control(app, "Buy Insight");
+  const quote = app.querySelector(`#${insight.getAttribute("aria-describedby")}`);
+  expect(quote?.textContent).toBe("6.75 Mother");
+  expect(insight.parentElement?.textContent).toContain("Murmurs output +50% → +100%");
+  expect(insight.disabled).toBe(false);
+  expect(control(app, "Buy Thrift").disabled).toBe(true);
+  expect(control(app, "Buy Thrift").parentElement?.textContent).toContain("Opens after 2 bakes.");
+  insight.click();
+  expect(state.permanent.mother).toBe(0);
+  expect(state.permanent.heritage.Insight).toBe(2);
+  expect(insight.disabled).toBe(true);
+});
+
+test("bake: the page keeps only the research checked in Memory", () => {
+  const app = root();
+  const state = newGame(1);
+  state.revealed.push("Bake");
+  state.research.push("Diastase", "Fermentation", "Symbiosis", "Acid Wall");
+  state.bestShelf = 10;
+  state.fridge.shelf = 11;
+  state.permanent.bakes = 1;
+  state.permanent.heritage.Memory = 2;
+  const game = mountGame(app, { state, now: () => 1000 });
+  control(app, "Bake").click();
+  const options = Array.from(app.querySelectorAll<HTMLLabelElement>(".memory-option"));
+  expect(options.map(option => option.textContent)).toEqual(["Diastase", "Fermentation", "Symbiosis", "Acid Wall"]);
+  const [diastase, fermentation, symbiosis] = options.map(option => option.querySelector("input")!);
+  expect(fermentation?.disabled).toBe(true);
+  expect(app.textContent).toContain("Requires Diastase.");
+  diastase?.click();
+  expect(fermentation?.disabled).toBe(false);
+  fermentation?.click();
+  expect(diastase?.disabled).toBe(true);
+  expect(symbiosis?.disabled).toBe(true);
+  expect(app.textContent).toContain("2 of 2 selected for the next batch.");
+  expect(app.textContent).toContain("Memory is full.");
+  control(app, "Bake this batch").click();
+  control(app, "Confirm bake").click();
+  expect(game.snapshot().research).toEqual(["Diastase", "Fermentation"]);
+  expect(game.snapshot().permanent.heritage.Memory).toBe(2);
+  expect(app.querySelector("#tab-Fridge")).toBeNull();
+});

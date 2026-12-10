@@ -1,16 +1,17 @@
 import { discard, feed, setHydration } from "../core/actions";
-import { observeTime, type AwaySummary } from "../core/away";
+import { awayCapSeconds, observeTime, type AwaySummary } from "../core/away";
 import { bake, quoteBake } from "../core/bake";
 import { buildingPrices, buy, buyMax } from "../core/buildings";
 import { canAfford } from "../core/cost";
 import {
-  BAKE_ELIGIBLE_SHELF, BUILDINGS, BUILDING_NAMES, DISCARD_PERCENTS, DOCTRINE_PREVIEW_TICK, GEAR_NAMES, HYDRATION_SCALE, JOB_REQUIREMENTS, MAX_HYDRATION, MIN_HYDRATION,
+  BAKE_ELIGIBLE_SHELF, BUILDINGS, BUILDING_NAMES, DISCARD_PERCENTS, DOCTRINE_PREVIEW_TICK, GEAR_NAMES, HERITAGE, HERITAGE_NAMES, HYDRATION_SCALE, JOB_REQUIREMENTS, MAX_HYDRATION, MIN_HYDRATION,
   MORALE_STRENGTH_FACTOR, PERCENT_SCALE, RESEARCH, RESEARCH_NAMES, RESOURCE_NAMES, SAVE_MAX_BYTES, SECONDS_PER_MINUTE,
-  STEP_SECONDS, VALUE_CAP, WORKER_JOBS, WORK_REVEAL_FLOUR, type Job, type Tab,
+  STARTING_CELLS, STEP_SECONDS, VALUE_CAP, WORKER_JOBS, WORK_REVEAL_FLOUR, type HeritageName, type Job, type ResearchName, type Tab,
 } from "../core/data";
 import { projectedDoctrine } from "../core/doctrine";
 import { formatAmount, formatCost, type NumberStyle } from "../core/format";
 import { buyGear, gearCost, mayBake, mayOverrideMorale, moldStats, moraleAllows, overrideMorale, proposedSquad } from "../core/fridge";
+import { buyHeritage, heritageBonus, heritageCost, heritageUnlocked, retainedResearch } from "../core/heritage";
 import { assign, idleCells } from "../core/jobs";
 import { buyResearch, buyTreatise, hasResearch, researchCost, treatiseCost, treatisesUnlocked } from "../core/research";
 import { isShown, unlockedTrials, visibleTabs } from "../core/reveal";
@@ -19,7 +20,7 @@ import type { GameState, ResourceName } from "../core/state";
 import { step } from "../core/step";
 import type { Access } from "./progress";
 import { JAR_HEIGHT, JAR_WIDTH, jarTimeline, makeJarPainter } from "./scene";
-import { appearanceLabels, buildingBenefits, jobDescriptions, jobLabels, researchBenefits,
+import { appearanceLabels, buildingBenefits, heritageEffectLabels, jobDescriptions, jobLabels, researchBenefits,
   resourceLabels, resourceSources, tabLabels, text } from "./text";
 
 export type Appearance = keyof typeof appearanceLabels;
@@ -512,6 +513,42 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
     const goal = element("p");
     const banked = element("p");
     const quote = element("p");
+    const memory = new Set<ResearchName>();
+    const memoryChoices = element("fieldset", undefined, "memory-choices");
+    const memoryCount = element("p", undefined, "detail");
+    memoryChoices.append(element("legend", text.keepResearch), memoryCount);
+    for (const name of RESEARCH_NAMES.filter(name => hasResearch(state, name))) {
+      const label = element("label", undefined, "memory-option");
+      const check = element("input");
+      const hint = element("span", undefined, "detail");
+      check.type = "checkbox";
+      hint.id = `memory-${RESEARCH_NAMES.indexOf(name)}-hint`;
+      check.setAttribute("aria-describedby", hint.id);
+      const selectionFor = (checked: boolean) => {
+        const next = new Set(memory);
+        if (checked) next.add(name);
+        else next.delete(name);
+        return next;
+      };
+      check.addEventListener("change", () => {
+        const candidate = selectionFor(check.checked);
+        if (canPlay() && retainedResearch(state, [...candidate])) {
+          if (check.checked) memory.add(name);
+          else memory.delete(name);
+        }
+        render();
+      });
+      watch(() => {
+        check.checked = memory.has(name);
+        const valid = retainedResearch(state, [...selectionFor(!check.checked)]) !== null;
+        const required = RESEARCH[name].requires;
+        check.disabled = !canPlay() || !valid;
+        hint.textContent = valid ? "" : check.checked ? text.memoryNeeded
+          : required && !memory.has(required as ResearchName) ? text.needs(required) : text.memoryFull;
+      });
+      label.append(check, element("span", name));
+      memoryChoices.append(label, hint);
+    }
     const actions = element("div", undefined, "item-controls");
     let reviewing = false;
     const review = button(text.reviewBake, () => {
@@ -522,7 +559,7 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
     }, true);
     const confirm = button(text.confirmBake, () => {
       if (!reviewing) return "";
-      const baked = bake(state);
+      const baked = bake(state, [...memory]);
       if (!baked) return text.bakeUnavailable;
       if (options.commitBake && !options.commitBake(baked.next)) return text.bakeSaveFailed;
       if (!options.commitBake) state = baked.next;
@@ -545,12 +582,16 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
       const result = quoteBake(state);
       if (!result) {
         quote.remove();
+        memoryChoices.remove();
         actions.remove();
         return;
       }
       quote.textContent = text.bakeQuote(amount(result.size), result.kind, detailedAmount(result.motherClaimed));
       quote.title = text.bakeQuote(String(result.size), result.kind, String(result.motherClaimed));
-      if (!actions.isConnected) panel.append(quote, actions);
+      const limit = heritageBonus(state, "Memory");
+      memoryChoices.hidden = limit === 0 || state.research.length === 0;
+      memoryCount.textContent = text.memoryCount(memory.size, limit);
+      if (!actions.isConnected) panel.append(quote, memoryChoices, actions);
       review.hidden = reviewing;
       confirm.hidden = cancel.hidden = !reviewing;
     });
@@ -561,6 +602,43 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
     const mother = element("p");
     watch(() => { mother.textContent = text.motherBalance(detailedAmount(state.permanent.mother)); });
     panel.append(mother);
+    function effect(name: HeritageName, level: number, exact: boolean): string {
+      const format = exact ? String : detailedAmount;
+      const perLevel = HERITAGE[name].effect;
+      switch (name) {
+        case "Memory":
+        case "Lineage": return format(level * perLevel);
+        case "Thrift": return `×${format(perLevel ** level)}`;
+        case "Cold Patience": return `${format(awayCapSeconds(level) / SECONDS_PER_MINUTE ** 2)}h`;
+        case "Head Start": return format(STARTING_CELLS + level * perLevel);
+        default: return `+${format(level * (perLevel * PERCENT_SCALE))}%`;
+      }
+    }
+    for (const name of HERITAGE_NAMES) {
+      const item = element("div", undefined, "item");
+      const reading = element("p", undefined, "detail");
+      const cost = element("p", undefined, "detail");
+      const control = button(text.buyHeritage(name), () => buyHeritage(state, name) ? text.heritageBought(name) : text.insufficient);
+      cost.id = `heritage-${HERITAGE_NAMES.indexOf(name)}-cost`;
+      control.setAttribute("aria-describedby", cost.id);
+      watch(() => {
+        const level = state.permanent.heritage[name];
+        const unlocked = heritageUnlocked(state, name);
+        const price = heritageCost(state, name);
+        const { max, requires } = HERITAGE[name];
+        const capped = max !== undefined && level >= max;
+        const before = effect(name, level, false);
+        reading.textContent = `${text.heritageLevel(level)} · ${heritageEffectLabels[name]} ${before}${capped ? "" : ` → ${effect(name, level + 1, false)}`}`;
+        reading.title = `${heritageEffectLabels[name]} ${effect(name, level, true)}${capped ? "" : ` → ${effect(name, level + 1, true)}`}`;
+        const opens = requires?.bakes ? text.heritageNeedsBakes(requires.bakes)
+          : requires?.shelf ? text.heritageNeedsShelf(requires.shelf)
+          : requires?.away ? text.heritageNeedsAway : text.heritageNeedsStrain;
+        cost.textContent = !unlocked ? opens : capped ? text.heritageMax : price === null ? text.outOfReach : text.heritagePrice(String(price));
+        control.disabled = !unlocked || !canAfford(state.permanent.mother, price);
+      });
+      item.append(element("h3", name), reading, cost, control);
+      panel.append(item);
+    }
   }
 
   function bakeryPanel() {
