@@ -5,6 +5,7 @@ import { idleCells } from "./jobs";
 import { assertPlayableState, type GameState } from "./state";
 import { hasResearch } from "./research";
 import { recordFlour } from "./reveal";
+import { strainFactor } from "./strains";
 
 export function feed(state: GameState, nowMilliseconds: number): boolean {
   assertPlayableState(state);
@@ -18,7 +19,7 @@ export function feed(state: GameState, nowMilliseconds: number): boolean {
 
   const added = hasResearch(state, AUTOLYSE_RESEARCH) ? FEED_FLOUR * AUTOLYSE_MULTIPLIER : FEED_FLOUR;
   const flour = Math.min(state.flourCap, state.resources.flour + added * doctrineFactor(state, "feed")
-    * doctrineFactor(state, "flour") * (1 + heritageBonus(state, "Appetite")));
+    * doctrineFactor(state, "flour") * (1 + heritageBonus(state, "Appetite")) * strainFactor(state, "flour"));
   if (flour === state.resources.flour) return false;
 
   if (recent.length === 0) state.devotionBursts += 1;

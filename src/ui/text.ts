@@ -62,6 +62,8 @@ export const text = {
   health: (hp: string, maxHp: string) => `${hp} / ${maxHp} HP`,
   squadFighting: (guards: string, attack: string) => `${guards} guards fighting at ${attack} attack per second.`,
   completeFridge: "The back shelf is clear.",
+  foundStrain: (name: string) => `Found ${name}.`,
+  strainTurnedToSpores: (name: string, spores: string) => `${name} became ${spores} spores because the strain shelf was full.`,
   setGuardTarget: "Set a guard target to send idle cells into the Fridge.",
   squadRecovering: (time: string) => `The guards are recovering. ${time} s left.`,
   moraleBlocked: (strength: string) => `The guards need ${strength} strength (attack × HP) to march again.`,

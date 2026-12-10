@@ -3,11 +3,52 @@ import { expect, test } from "vitest";
 import { feed, setHydration } from "../src/core/actions";
 import { buy } from "../src/core/buildings";
 import { SAVE_MAX_BYTES, SAVE_VERSION } from "../src/core/data";
+import { encounterStats, moldStats } from "../src/core/fridge";
 import { nextFloat } from "../src/core/rng";
 import { updateReveal } from "../src/core/reveal";
 import { deserialise, exportText, importText, serialise } from "../src/core/save";
 import { newGame, newPermanentProgress } from "../src/core/state";
 import { step } from "../src/core/step";
+import { discoverStrain, moveStrain } from "../src/core/strains";
+
+test("save: version 12 keeps Heritage and starts an empty strain inventory", () => {
+  const v12 = readFileSync(new URL("./fixtures/save-v12.json", import.meta.url), "utf8");
+  const migrated = deserialise(v12);
+  const old = JSON.parse(v12);
+  expect(migrated).toEqual({
+    ok: true, state: { ...old, version: SAVE_VERSION, permanent: { ...newPermanentProgress(), ...old.permanent } },
+  });
+  if (!migrated.ok) throw new Error(migrated.problem);
+  expect(deserialise(serialise(migrated.state))).toEqual(migrated);
+});
+
+test("save: strain inventories and grudge HP round trip and reject corrupt fields", () => {
+  const state = newGame(1);
+  state.research.push("Diastase", "Fermentation", "Symbiosis", "Acid Wall");
+  state.fridge.shelf = 5;
+  state.fridge.jar = 10;
+  state.bestShelf = 4;
+  state.permanent.monarchGrudges[0] = true;
+  state.fridge.moldHp = encounterStats(state).hp;
+  expect(state.fridge.moldHp).toBeGreaterThan(moldStats(5, 10).hp);
+  const first = discoverStrain(state, 5)!.strain;
+  const second = discoverStrain(state, 10)!.strain;
+  state.permanent.heritage.Lineage = 1;
+  expect(moveStrain(state, first.id, "keepsake")).toBe(true);
+  expect(moveStrain(state, second.id, "active")).toBe(true);
+  expect(deserialise(serialise(state))).toEqual({ ok: true, state });
+  const corruptions = [
+    [{ strainShelf: [first] }, /duplicate strain ID/],
+    [{ nextStrainId: second.id }, /strain ID/],
+    [{ activeStrains: [{ ...second, bonuses: second.bonuses.map(bonus => ({ ...bonus, percent: 26 })) }] }, /tier range/],
+    [{ keepsakeStrains: [first, second] }, /slot count/],
+    [{ monarchGrudges: [true] }, /Invalid Monarch grudges/],
+  ] as const;
+  for (const [change, problem] of corruptions) {
+    expect(deserialise(JSON.stringify({ ...state, permanent: { ...state.permanent, ...change } })))
+      .toMatchObject({ ok: false, problem: expect.stringMatching(problem) });
+  }
+});
 
 test("save: round trip gives an identical state", () => {
   const state = newGame(203);

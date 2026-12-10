@@ -2,6 +2,7 @@ import { Window } from "happy-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { exportText, importText } from "../src/core/save";
 import { newGame } from "../src/core/state";
+import { discoverStrain } from "../src/core/strains";
 import { activeClock } from "../src/ui/clock";
 import { mountGame } from "../src/ui/view";
 
@@ -371,6 +372,21 @@ test("fridge: guard assignment and gear work in the Fridge", () => {
   game.advance(0.1);
   expect(app.querySelector('progress[aria-label="Squad HP"]')?.getAttribute("aria-valuetext")).toBe("48 / 50 HP");
   expect(app.textContent).toContain("5 guards fighting at 5.5 attack per second.");
+});
+
+test("strains: a full shelf drop is announced in the Fridge", () => {
+  const app = root();
+  const state = newGame(1);
+  state.research.push("Diastase", "Fermentation", "Symbiosis", "Acid Wall");
+  state.revealed.push("Fridge");
+  state.guardTarget = 5;
+  for (let index = 0; index < 20; index += 1) discoverStrain(state, 5);
+  Object.assign(state.fridge, { shelf: 5, jar: 10, moldHp: 0.1 });
+  const game = mountGame(app, { state, now: () => 1000 });
+  control(app, "Fridge").click();
+  game.advance(0.1);
+  expect(state.permanent.spores).toBeGreaterThan(0);
+  expect(app.textContent).toContain("because the strain shelf was full.");
 });
 
 test("fridge: a forced march appears only when the squad can use it", () => {

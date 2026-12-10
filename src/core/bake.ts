@@ -3,6 +3,7 @@ import { clearedShelf, mayBake } from "./fridge";
 import { heritageBonus, retainedResearch } from "./heritage";
 import { recordBakeReveal, recordShelfMilestone, revealTab, updateReveal } from "./reveal";
 import { assertPlayableState, newGame, type GameState, type Loaf } from "./state";
+import { strainSporeValue } from "./strains";
 
 const lastingTabs: readonly Tab[] = ["Heritage", "Trials", "Strains", "Bakery", "Chronicle", "Crumb Shots"];
 
@@ -41,6 +42,10 @@ export function bake(state: GameState, memory: readonly ResearchName[] = []): Ba
   const bakedDoctrines = new Set(state.permanent.bakedDoctrines);
   if (state.doctrine) bakedDoctrines.add(state.doctrine);
   const nextCells = STARTING_CELLS + heritageBonus(state, "Head Start");
+  const shelfSpores = state.permanent.strainShelf.reduce((total, strain) => total + strainSporeValue(strain.tier), 0);
+  const copyStrains = (strains: GameState["permanent"]["activeStrains"]) => strains.map(strain => ({
+    ...strain, bonuses: strain.bonuses.map(bonus => ({ ...bonus })),
+  }));
   const next: GameState = {
     ...newGame(state.rng.state),
     saveCounter: state.saveCounter,
@@ -53,6 +58,12 @@ export function bake(state: GameState, memory: readonly ResearchName[] = []): Ba
     permanent: {
       ...state.permanent,
       heritage: { ...state.permanent.heritage },
+      spores: Math.min(Number.MAX_SAFE_INTEGER, state.permanent.spores + shelfSpores),
+      strainShelf: [],
+      activeStrains: copyStrains(state.permanent.activeStrains),
+      keepsakeStrains: copyStrains(state.permanent.keepsakeStrains),
+      monarchGrudges: [...state.permanent.monarchGrudges],
+      lastStrainDrop: null,
       mother: Math.min(VALUE_CAP, state.permanent.mother + loaf.motherClaimed + (sale?.refund ?? 0)),
       bakes: loaf.id,
       loaves: rack,

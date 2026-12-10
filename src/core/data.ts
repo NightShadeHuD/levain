@@ -8,7 +8,7 @@ export const SCIENTIFIC_START_EXPONENT = 3;
 export const VALUE_CAP = 1e300;
 export const MIN_GROWING_PRICE_FACTOR = 1.1;
 
-export const SAVE_VERSION = 12;
+export const SAVE_VERSION = 13;
 export const SAVE_MAX_BYTES = 512 * 1024;
 export const MAX_RNG_STATE = 0xffff_ffff;
 export const RESOURCE_NAMES = ["flour", "sugar", "rise", "tang", "murmurs", "crackers"] as const;
@@ -84,6 +84,8 @@ export const MOLD_BASE_ATTACK = 20;
 export const MOLD_ATTACK_FACTOR = 1.27;
 export const CROCK_HP_FACTOR = 3;
 export const MONARCH_HP_FACTOR = 6;
+export const MONARCH_GRUDGE_FACTOR = 1.1;
+export const MONARCH_COUNT = 8;
 export const GUARD_BASE_ATTACK = 1;
 export const GUARD_BASE_HP = 10;
 export const SQUAD_REST_TICKS = 10 / STEP_SECONDS;
@@ -103,6 +105,27 @@ export const LOAF_REFUND_FACTOR = 0.1;
 export const LOAF_KINDS = ["Boule", "Pumpernickel", "Pretzel", "Focaccia", "Miche", "Hardtack", "Blue Loaf"] as const;
 export type LoafKind = typeof LOAF_KINDS[number];
 export const HERITAGE_COST_FACTOR = 1.35;
+
+export const STRAIN_SHELF_LIMIT = 20;
+export const STRAIN_BASE_ACTIVE_SLOTS = 2;
+export const STRAIN_EXTRA_SLOT_BAKES = 10;
+export const STRAIN_REROLL_BASE_COST = 10;
+export const STRAIN_REROLL_FACTOR = 2;
+export const STRAIN_COMMON_MIN_ODDS = 20;
+export const STRAIN_TIER_NAMES = ["Common", "Hearty", "Robust", "Ancient", "Legendary"] as const;
+export type StrainTier = typeof STRAIN_TIER_NAMES[number];
+export const STRAIN_TIERS = {
+  Common: { odds: 60, rank: 1, min: 2, max: 5 },
+  Hearty: { odds: 25, rank: 2, min: 4, max: 8 },
+  Robust: { odds: 10, rank: 3, min: 7, max: 12 },
+  Ancient: { odds: 4, rank: 4, min: 10, max: 18 },
+  Legendary: { odds: 1, rank: 5, min: 15, max: 25 },
+} as const;
+export const STRAIN_BONUS_KINDS = ["growth", "flour", "sugar", "rise", "tang", "guardAttack", "guardHp", "mother"] as const;
+export type StrainBonusKind = typeof STRAIN_BONUS_KINDS[number];
+export const STRAIN_GRAINS = ["Rye", "Emmer", "Spelt", "Barley", "Einkorn", "Oats"] as const;
+export const STRAIN_KEEPERS = ["Grandmother Ilse", "Baker Ada", "Aunt Tove", "Master Lin", "Uncle Soren", "Miller Bea"] as const;
+export const STRAIN_NAME_LIMIT = 96;
 
 interface HeritageDefinition {
   base: number;

@@ -10,7 +10,7 @@ import {
 } from "../core/data";
 import { projectedDoctrine } from "../core/doctrine";
 import { formatAmount, formatCost, type NumberStyle } from "../core/format";
-import { buyGear, gearCost, mayBake, mayOverrideMorale, moldStats, moraleAllows, overrideMorale, proposedSquad } from "../core/fridge";
+import { buyGear, encounterStats, gearCost, mayBake, mayOverrideMorale, moraleAllows, overrideMorale, proposedSquad } from "../core/fridge";
 import { buyHeritage, heritageBonus, heritageCost, heritageUnlocked, retainedResearch } from "../core/heritage";
 import { assign, idleCells } from "../core/jobs";
 import { buyResearch, buyTreatise, hasResearch, researchCost, treatiseCost, treatisesUnlocked } from "../core/research";
@@ -451,9 +451,11 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
     const fight = element("p");
     const march = button(text.orderMarch, () => overrideMorale(state) ? text.marchOrdered : text.marchUnavailable);
     const banked = element("p");
+    const strainDrop = element("p");
+    strainDrop.setAttribute("role", "status");
     watch(() => {
       const { fridge, guardTarget } = state;
-      const enemy = moldStats(fridge.shelf, fridge.jar);
+      const enemy = encounterStats(state);
       location.textContent = text.placeInFridge(fridge.shelf, fridge.jar, text.moldKinds[enemy.kind]);
       mold.max = enemy.hp;
       mold.value = fridge.moldHp;
@@ -483,8 +485,12 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
       march.hidden = !mayOverrideMorale(state);
       banked.hidden = fridge.bankedMother === 0;
       banked.textContent = text.bankedMother(amount(fridge.bankedMother));
+      const drop = state.permanent.lastStrainDrop;
+      const announcement = drop ? (drop.spores > 0 ? text.strainTurnedToSpores(drop.name, amount(drop.spores)) : text.foundStrain(drop.name)) : "";
+      if (strainDrop.textContent !== announcement) strainDrop.textContent = announcement;
+      strainDrop.hidden = !announcement;
     });
-    panel.append(location, mold, moldReading, squadBar, squadReading, fight, march, banked,
+    panel.append(location, mold, moldReading, squadBar, squadReading, fight, march, banked, strainDrop,
       assignmentRow("guard"), element("h3", text.gear, "combat-gear-heading"));
     for (const gear of GEAR_NAMES) {
       const item = element("div", undefined, "item");

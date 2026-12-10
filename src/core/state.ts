@@ -1,8 +1,9 @@
 import {
   BUILDING_NAMES, DEFAULT_HYDRATION, DOCTRINE_NAMES, FEED_MAX_PER_SECOND, GEAR_NAMES, HERITAGE_NAMES, HYDRATION_SCALE, JARS_PER_SHELF,
-  MAX_FRIDGE_SHELF, MAX_HYDRATION, MIN_HYDRATION, MOLD_BASE_HP, MORALE_LOSSES, RESOURCE_NAMES,
+  MAX_FRIDGE_SHELF, MAX_HYDRATION, MIN_HYDRATION, MOLD_BASE_HP, MONARCH_COUNT, MORALE_LOSSES, RESOURCE_NAMES,
   SAVE_VERSION, SQUAD_REST_TICKS, STARTING_CELLS, STARTING_FLOUR_CAP, STARTING_TABS, STEP_MICROS,
   VALUE_CAP, WORKER_JOBS, type BuildingName, type Doctrine, type Gear, type HeritageName, type LoafKind, type Tab, type WorkerJob,
+  type StrainBonusKind, type StrainTier,
 } from "./data";
 import { makeRng, type Rng } from "./rng";
 
@@ -30,6 +31,9 @@ export interface Loaf {
   motherClaimed: number;
 }
 
+export interface StrainBonus { kind: StrainBonusKind; percent: number }
+export interface Strain { id: number; name: string; tier: StrainTier; bonuses: StrainBonus[]; rerolls: number }
+
 export interface PermanentProgress {
   mother: number;
   bakes: number;
@@ -38,6 +42,13 @@ export interface PermanentProgress {
   heritage: Record<HeritageName, number>;
   hasReturnedFromAway: boolean;
   discoveredStrain: boolean;
+  nextStrainId: number;
+  spores: number;
+  strainShelf: Strain[];
+  activeStrains: Strain[];
+  keepsakeStrains: Strain[];
+  monarchGrudges: boolean[];
+  lastStrainDrop: { name: string; spores: number } | null;
 }
 
 export interface GameState {
@@ -100,7 +111,8 @@ export function emptyHeritage(): PermanentProgress["heritage"] {
 
 export function newPermanentProgress(): PermanentProgress {
   return { mother: 0, bakes: 0, loaves: [], bakedDoctrines: [], heritage: emptyHeritage(),
-    hasReturnedFromAway: false, discoveredStrain: false };
+    hasReturnedFromAway: false, discoveredStrain: false, nextStrainId: 1, spores: 0,
+    strainShelf: [], activeStrains: [], keepsakeStrains: [], monarchGrudges: Array<boolean>(MONARCH_COUNT).fill(false), lastStrainDrop: null };
 }
 
 export function newGame(seed: number): GameState {

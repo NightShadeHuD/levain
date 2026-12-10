@@ -23,3 +23,4 @@ date	task	risk	model	effort	attempts	gate result	input	cache-write	cache-read	ou
 2026-12-09T19:50:00Z	T-16	medium	Codex	-	1	gates exit 0: 19 of 25 pass, 6 unconfigured, all 6 T-16 breaks caught	-	-	-	-	- (owner requested a single Codex agent, self-review checked discount parity and complete Memory selection. Start time is approximate.)
 2026-12-09T19:57:00Z	T-17	medium	Codex	-	2	gates exit 0: 19 of 25 pass, 6 unconfigured, both T-17 breaks caught	-	-	-	-	- (owner requested a single Codex agent, self-review retained the original Heritage rate checks alongside the tuned rates. Start time is approximate.)
 2026-12-09T20:10:00Z	T-18	low	Codex	-	2	gates exit 0: 19 of 25 pass, 6 unconfigured, both T-18 breaks caught	-	-	-	-	-
+2026-12-10T02:44:14Z	T-19	medium	gpt-6-luna, qwen2.5-coder:14b, Codex	low (Luna)	1	gates exit 0: 19 of 25 pass, 6 unconfigured, 7 named breaks caught	-	-	-	-	0 after Codex corrected the draft tier rules and checked saves, drops, and bake carryover

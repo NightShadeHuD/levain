@@ -1,9 +1,11 @@
 import { BAKE_ELIGIBLE_SHELF, BAKERY_RACK_LIMIT, BUILDING_NAMES, DEFAULT_HYDRATION, DOCTRINE_FINISH_TICK, DOCTRINE_NAMES, FEED_MAX_PER_SECOND, FEED_WINDOW_MS, FRIDGE_RESEARCH, GEAR_NAMES, HERITAGE, HERITAGE_NAMES, JOB_REQUIREMENTS, LOAF_KINDS, MAX_FRIDGE_SHELF, MAX_RNG_STATE, MOLD_BASE_HP, MOTHER_FIRST_SHELF, RESEARCH, RESOURCE_NAMES, SAVE_MAX_BYTES, SAVE_VERSION, STARTING_TABS, TABS, VALUE_CAP, WORKER_JOBS, type Doctrine, type ResearchName, type Tab } from "./data";
+import { MONARCH_COUNT, STRAIN_BONUS_KINDS, STRAIN_NAME_LIMIT, STRAIN_SHELF_LIMIT, STRAIN_TIER_NAMES, STRAIN_TIERS } from "./data";
 import { settleDoctrine } from "./doctrine";
-import { clearedShelf, crockMother, moldStats } from "./fridge";
+import { clearedShelf, crockMother, encounterStats, moldStats } from "./fridge";
 import { hasResearch, treatisesUnlocked } from "./research";
 import { recordShelfMilestone, updateReveal } from "./reveal";
-import { assertPlayableState, emptyBuildings, emptyHeritage, emptyJobs, newFridge, workerCount, type FridgeState, type GameState, type GuardStats, type PermanentProgress } from "./state";
+import { assertPlayableState, emptyBuildings, emptyHeritage, emptyJobs, newFridge, newPermanentProgress, workerCount, type FridgeState, type GameState, type GuardStats, type PermanentProgress, type Strain } from "./state";
+import { activeStrainLimit } from "./strains";
 
 type Fields = Record<string, unknown>;
 type LoadResult = { ok: true; state: GameState } | { ok: false; problem: string };
@@ -22,7 +24,9 @@ const V9_SAVE_FIELDS = [...V8_SAVE_FIELDS, "doctrine", "devotionBursts"];
 const V10_SAVE_FIELDS = [...V9_SAVE_FIELDS, "flavor"];
 const SAVE_FIELDS = [...V10_SAVE_FIELDS, "permanent"];
 const V11_PERMANENT_FIELDS = ["mother", "bakes", "loaves", "bakedDoctrines"];
-const PERMANENT_FIELDS = [...V11_PERMANENT_FIELDS, "heritage", "hasReturnedFromAway", "discoveredStrain"];
+const V12_PERMANENT_FIELDS = [...V11_PERMANENT_FIELDS, "heritage", "hasReturnedFromAway", "discoveredStrain"];
+const PERMANENT_FIELDS = [...V12_PERMANENT_FIELDS, "nextStrainId", "spores", "strainShelf", "activeStrains",
+  "keepsakeStrains", "monarchGrudges", "lastStrainDrop"];
 const V7_FRIDGE_FIELDS = ["shelf", "jar", "moldHp", "squad", "restTicks", "losses", "lastLoss", "overrideUsed", "gear"];
 const MIGRATIONS = new Map<number, Migration>([
   [1, old => {
@@ -80,6 +84,12 @@ const MIGRATIONS = new Map<number, Migration>([
     checkFields(permanent, "permanent.", V11_PERMANENT_FIELDS);
     const hasReturnedFromAway = amount(old.flavor, "flavor") > 0;
     return { ...old, version: 12, permanent: { ...permanent, heritage: emptyHeritage(), hasReturnedFromAway, discoveredStrain: false } };
+  }],
+  [12, old => {
+    checkFields(old, "", SAVE_FIELDS);
+    const permanent = object(old.permanent, "permanent");
+    checkFields(permanent, "permanent.", V12_PERMANENT_FIELDS);
+    return { ...old, version: 13, permanent: { ...newPermanentProgress(), ...permanent } };
   }],
 ]);
 const TALLY_FIELDS = ["devotion", "thought", "valour"];
@@ -208,6 +218,47 @@ function readDoctrine(raw: unknown): Doctrine | null {
   return doctrine;
 }
 
+function readStrainName(raw: unknown): string {
+  if (typeof raw !== "string" || !raw.trim() || raw.length > STRAIN_NAME_LIMIT) throw new TypeError("Invalid strain name");
+  return raw;
+}
+
+function readStrains(raw: unknown, limit: number, nextStrainId: number, ids: Set<number>): Strain[] {
+  if (!Array.isArray(raw) || raw.length > limit) throw new RangeError("Invalid strain slot count");
+  return raw.map((entry: unknown) => {
+    const strain = object(entry, "strain");
+    checkFields(strain, "strain.", ["id", "name", "tier", "bonuses", "rerolls"]);
+    const id = counter(strain.id, "strain.id");
+    if (id < 1 || id >= nextStrainId || ids.has(id)) throw new RangeError("Invalid or duplicate strain ID");
+    ids.add(id);
+    const tier = STRAIN_TIER_NAMES.find(name => name === strain.tier);
+    if (!tier) throw new RangeError("Unknown strain tier");
+    const { rank, min, max } = STRAIN_TIERS[tier];
+    if (!Array.isArray(strain.bonuses) || strain.bonuses.length !== rank) throw new RangeError("Invalid strain bonus count");
+    const kinds = new Set<string>();
+    const bonuses = strain.bonuses.map((entry: unknown) => {
+      const bonus = object(entry, "bonus");
+      checkFields(bonus, "bonus.", ["kind", "percent"]);
+      const kind = STRAIN_BONUS_KINDS.find(name => name === bonus.kind);
+      if (!kind || kinds.has(kind)) throw new RangeError("Invalid or duplicate strain bonus kind");
+      kinds.add(kind);
+      const percent = counter(bonus.percent, "bonus.percent");
+      if (percent < min || percent > max) throw new RangeError("Strain bonus exceeds its tier range");
+      return { kind, percent };
+    });
+    return { id, name: readStrainName(strain.name), tier, bonuses, rerolls: counter(strain.rerolls, "strain.rerolls") };
+  });
+}
+
+function readLastStrainDrop(raw: unknown): PermanentProgress["lastStrainDrop"] {
+  if (raw === null) return null;
+  const drop = object(raw, "lastStrainDrop");
+  checkFields(drop, "lastStrainDrop.", ["name", "spores"]);
+  const spores = counter(drop.spores, "lastStrainDrop.spores");
+  if (spores > STRAIN_TIERS.Legendary.rank) throw new RangeError("Invalid strain drop spores");
+  return { name: readStrainName(drop.name), spores };
+}
+
 function readPermanent(value: unknown): PermanentProgress {
   const fields = object(value, "permanent");
   checkFields(fields, "permanent.", PERMANENT_FIELDS);
@@ -250,7 +301,22 @@ function readPermanent(value: unknown): PermanentProgress {
   if (typeof hasReturnedFromAway !== "boolean" || typeof discoveredStrain !== "boolean") {
     throw new TypeError("Invalid Heritage milestone flags");
   }
-  return { mother, bakes, loaves, bakedDoctrines: [...doctrines], heritage, hasReturnedFromAway, discoveredStrain };
+  const nextStrainId = counter(fields.nextStrainId, "permanent.nextStrainId");
+  if (nextStrainId < 1) throw new RangeError("Invalid next strain ID");
+  const ids = new Set<number>();
+  const strainShelf = readStrains(fields.strainShelf, STRAIN_SHELF_LIMIT, nextStrainId, ids);
+  const activeStrains = readStrains(fields.activeStrains, activeStrainLimit(bakes), nextStrainId, ids);
+  const keepsakeStrains = readStrains(fields.keepsakeStrains, heritage.Lineage, nextStrainId, ids);
+  const { monarchGrudges } = fields;
+  if (!Array.isArray(monarchGrudges) || monarchGrudges.length !== MONARCH_COUNT
+      || !monarchGrudges.every((flag: unknown) => typeof flag === "boolean")) {
+    throw new RangeError("Invalid Monarch grudges");
+  }
+  return {
+    mother, bakes, loaves, bakedDoctrines: [...doctrines], heritage, hasReturnedFromAway, discoveredStrain,
+    nextStrainId, spores: counter(fields.spores, "permanent.spores"), strainShelf, activeStrains, keepsakeStrains,
+    monarchGrudges: [...monarchGrudges], lastStrainDrop: readLastStrainDrop(fields.lastStrainDrop),
+  };
 }
 
 function readState(root: Fields, originalVersion = SAVE_VERSION): GameState {
@@ -313,7 +379,9 @@ function readState(root: Fields, originalVersion = SAVE_VERSION): GameState {
   if ((state.doctrine !== null) !== (state.ticks >= DOCTRINE_FINISH_TICK)) throw new RangeError("Doctrine does not match batch time");
   assertPlayableState(state);
   const { fridge } = state;
-  if (fridge.moldHp > moldStats(fridge.shelf, fridge.jar).hp) throw new RangeError("fridge.moldHp exceeds the mold's starting HP");
+  if (fridge.moldHp > moldStats(fridge.shelf, fridge.jar).hp && fridge.moldHp > encounterStats(state).hp) {
+    throw new RangeError("fridge.moldHp exceeds the mold's starting HP");
+  }
   if (state.bestShelf < clearedShelf(fridge)) throw new RangeError("bestShelf is behind the cleared shelf");
   if (!hasResearch(state, FRIDGE_RESEARCH) && (fridge.squad || fridge.losses > 0 || fridge.shelf !== 1 || fridge.jar !== 1
       || fridge.moldHp !== MOLD_BASE_HP || fridge.bankedMother > 0 || GEAR_NAMES.some(gear => fridge.gear[gear] > 0))) {

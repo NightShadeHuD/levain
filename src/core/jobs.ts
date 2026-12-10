@@ -10,6 +10,7 @@ import { heritageBonus } from "./heritage";
 import { hasResearch, researchMultiplier, treatiseMultiplier } from "./research";
 import { recordFlour, recordMurmurs } from "./reveal";
 import { assertPlayableState, committedGuards, workerCount, type GameState } from "./state";
+import { strainFactor } from "./strains";
 
 export function idleCells(state: GameState): number {
   return Math.max(0, state.cells - workerCount(state) - committedGuards(state));
@@ -44,7 +45,8 @@ export function fitJobs(state: GameState): void {
 
 function shareSugar(state: GameState, warmth: number, outputBonus: number): void {
   const { jobs, resources } = state;
-  const growth = requestGrowth(state, idleCells(state), state.hydration * doctrineFactor(state, "growth") * (1 + heritageBonus(state, "Vigor")));
+  const growth = requestGrowth(state, idleCells(state), state.hydration * doctrineFactor(state, "growth")
+    * (1 + heritageBonus(state, "Vigor")) * strainFactor(state, "growth"));
   const fermenterInput = Math.min(VALUE_CAP, jobs.fermenter * FERMENTER_SUGAR_PER_SECOND * STEP_SECONDS * warmth);
   const sourerInput = Math.min(VALUE_CAP, jobs.sourer * SOURER_SUGAR_PER_SECOND * STEP_SECONDS * warmth);
   const total = growth.sugar + fermenterInput + sourerInput;
@@ -55,8 +57,10 @@ function shareSugar(state: GameState, warmth: number, outputBonus: number): void
   resources.sugar = Math.max(0, sugar - total);
   applyGrowth(state, growth, share);
   const tangMult = TANG_HYDRATION_BASE - state.hydration;
-  resources.rise = Math.min(VALUE_CAP, resources.rise + fermenterInput * share * (FERMENTER_RISE_PER_SECOND / FERMENTER_SUGAR_PER_SECOND) * state.hydration * outputBonus);
-  resources.tang = Math.min(VALUE_CAP, resources.tang + sourerInput * share * (SOURER_TANG_PER_SECOND / SOURER_SUGAR_PER_SECOND) * tangMult * outputBonus * doctrineFactor(state, "tang"));
+  resources.rise = Math.min(VALUE_CAP, resources.rise + fermenterInput * share * (FERMENTER_RISE_PER_SECOND / FERMENTER_SUGAR_PER_SECOND)
+    * state.hydration * outputBonus * strainFactor(state, "rise"));
+  resources.tang = Math.min(VALUE_CAP, resources.tang + sourerInput * share * (SOURER_TANG_PER_SECOND / SOURER_SUGAR_PER_SECOND)
+    * tangMult * outputBonus * doctrineFactor(state, "tang") * strainFactor(state, "tang"));
 }
 
 export function runJobsTick(state: GameState): void {
@@ -67,7 +71,7 @@ export function runJobsTick(state: GameState): void {
   const mill = 1 + state.buildings["Bran Mill"] * BUILDINGS["Bran Mill"].effect.value;
   const archive = 1 + state.buildings.Archive * BUILDINGS.Archive.effect.value;
   resources.flour = Math.min(VALUE_CAP, resources.flour + jobs.miller * MILLER_FLOUR_PER_SECOND * STEP_SECONDS
-    * warmth * mill * outputBonus * doctrineFactor(state, "flour") * (1 + heritageBonus(state, "Appetite")));
+    * warmth * mill * outputBonus * doctrineFactor(state, "flour") * (1 + heritageBonus(state, "Appetite")) * strainFactor(state, "flour"));
   recordFlour(state, Math.min(resources.flour, state.flourCap));
   const murmurs = Math.min(VALUE_CAP, jobs.ponderer * PONDERER_MURMURS_PER_SECOND * STEP_SECONDS
     * warmth * archive * outputBonus * doctrineFactor(state, "murmurs") * (1 + heritageBonus(state, "Insight")));
@@ -78,7 +82,7 @@ export function runJobsTick(state: GameState): void {
   const enzymerInput = jobs.enzymer * ENZYMER_FLOUR_PER_SECOND * STEP_SECONDS * warmth;
   const converted = Math.min(state.resources.flour, enzymerInput);
   resources.flour -= converted;
-  resources.sugar = Math.min(VALUE_CAP, resources.sugar + converted * outputBonus);
+  resources.sugar = Math.min(VALUE_CAP, resources.sugar + converted * outputBonus * strainFactor(state, "sugar"));
 
   shareSugar(state, warmth, outputBonus);
   resources.flour = Math.min(state.flourCap, resources.flour);
