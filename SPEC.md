@@ -263,12 +263,12 @@ row's State when it changes. Strike a dropped task through with the reason, and 
 | T-33 | 4 Depth | Forays and Mold Monarch names, lines and grudges (design 5.6, 5.7). **Risk: low.** | AC-66, AC-67 | D-7 | done at `22c388c` |
 | T-36 | 4 Depth | Minute to minute: the next-goal line, raisins, splits and the bake advisor (design 18). **Risk: low.** | AC-79, AC-80, AC-81, AC-88 | D-7 | done at `d4eb61f` |
 | T-38 | 4 Depth | The Fridge scene, Monarch portraits and the Great Rising (design 19). **Risk: low.** | AC-84 | D-1 | done at `f7b23c3` |
-| T-39 | 4 Depth | The Wall of the Risen, cell thoughts and the Feast (design 20). **Risk: low.** | AC-89, AC-90, AC-87 | D-7 | ☐ |
-| T-20 | 4 Depth | The Bakery: loaves, the window, variety, full rows, the 8 arrangements of design 9.1, the rack's limit. **Risk: medium.** | AC-41, AC-42, AC-43, AC-86 | D-7 | ☐ |
-| T-21 | 4 Depth | Grain Trials: rules and rewards. **Risk: medium.** | AC-36, AC-37, AC-70 | D-7 | ☐ |
-| T-22 | 4 Depth | Automation helpers. **Risk: low.** | AC-44, AC-87 | D-7 | ☐ |
-| T-23 | 4 Depth | Crumb Shots (40) and Chronicle pages (about 30); all text in `text.ts`. **Risk: low.** | AC-45, AC-46 | D-7 | ☐ |
-| T-24 | 4 Depth | Daily flour. **Risk: low.** | AC-47, AC-48, AC-87 | D-10 | ☐ |
+| T-39 | 4 Depth | The Wall of the Risen, cell thoughts and the Feast (design 20). **Risk: low.** | AC-89, AC-90, AC-87 | D-7 | done at `6bca0ec` |
+| T-20 | 4 Depth | The Bakery: loaves, the window, variety, full rows, the 8 arrangements of design 9.1, the rack's limit. **Risk: medium.** | AC-41, AC-42, AC-43, AC-86 | D-7 | done at `6bca0ec` |
+| T-21 | 4 Depth | Grain Trials: rules and rewards. **Risk: medium.** | AC-36, AC-37, AC-70 | D-7 | done at `6bca0ec` |
+| T-22 | 4 Depth | Automation helpers. **Risk: low.** | AC-44, AC-87 | D-7 | done at `6bca0ec` |
+| T-23 | 4 Depth | Crumb Shots (40) and Chronicle pages (about 30); all text in `text.ts`. **Risk: low.** | AC-45, AC-46 | D-7 | done at `6bca0ec` |
+| T-24 | 4 Depth | Daily flour. **Risk: low.** | AC-47, AC-48, AC-87 | D-10 | done at `6bca0ec` |
 | T-25 | 4 Depth | The page: Trials, Strains, Bakery, Chronicle, Crumb Shots, Settings (export, import, number style, hard reset with a confirmation). **Risk: medium.** | AC-20 | D-11 | ☐ |
 | T-26 | 5 Finish | The ending and Festival mode. **Risk: low.** | AC-49, AC-50 | D-7 | ☐ |
 | T-27 | 5 Finish | Balance pass with the bot through 20 bakes, the Trials and the Bakery. **Risk: medium.** | AC-35 | D-7 | ☐ |
@@ -318,3 +318,7 @@ State is one of: ☐ not started, in progress, done at `<sha>`, ~~dropped~~ with
 | 2026-12-10 | `d4eb61f` | `npm run sim` | `pacing: all targets met`. First bake at 31.38 minutes, second at 24.70 minutes. | T-36 |
 | 2026-12-10 | `f7b23c3` | `SUITE_TIMEOUT=15 PLANTED_SECONDS=full bash tests/gates.sh --breaks-from docs/briefs/T-38.md` | 168 tests executed, 0 failed, 0 skipped, floor 168. Seven named regressions caught. 19 of 25 gates passed, six unconfigured. | T-38 |
 | 2026-12-10 | `f7b23c3` | `npm run sim` | `pacing: all targets met`. First bake at 31.38 minutes, second at 24.70 minutes. | T-38 |
+| 2026-12-11 | `6bca0ec` | `npm test` | 233 tests passed, 0 failed, 0 skipped. | T-39, T-20, T-21, T-22, T-23, T-24 |
+| 2026-12-11 | `6bca0ec` | `npm run typecheck` | TypeScript completed with no errors. | T-39, T-20, T-21, T-22, T-23, T-24 |
+| 2026-12-11 | `6bca0ec` | `npm run build` | Build completed with 40 modules transformed and a 137.28 kB bundle. | T-39, T-20, T-21, T-22, T-23, T-24 |
+| 2026-12-11 | `6bca0ec` | `npm run sim` | Printed `pacing: all targets met`. | T-39, T-20, T-21, T-22, T-23, T-24 |
