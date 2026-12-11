@@ -5,6 +5,11 @@ import { newGame } from "../src/core/state";
 import { discoverStrain } from "../src/core/strains";
 import { activeClock } from "../src/ui/clock";
 import { mountGame } from "../src/ui/view";
+import { CELL_THOUGHT_BASE, CELL_THOUGHT_CATALOG, cellThoughtLines, crumbShotText, chroniclePageText } from "../src/ui/text";
+import { CRUMB_SHOTS, CHRONICLE_PAGES } from "../src/core/data";
+import { updateMilestones } from "../src/core/milestones";
+import { paintedCells } from "../src/ui/scene";
+import { UTC_DAY_MS } from "../src/core/data";
 
 let browser: Window;
 
@@ -39,6 +44,127 @@ function control(container: HTMLElement, name: string): HTMLButtonElement {
   if (!button) throw new Error(`Button not found: ${name}`);
   return button;
 }
+
+test("ui: daily flour waits for visible play and a deliberate UTC claim", () => {
+  const state = newGame(1);
+  let now = 10 * UTC_DAY_MS + UTC_DAY_MS - 1;
+  let hidden = false;
+  const container = root();
+  const game = mountGame(container, { state, now: () => now, sceneMode: () => ({ hidden, reduced: true }) });
+  expect(state.daily.highestDay).toBeNull();
+  game.advance(0.1);
+  expect(state.daily).toEqual({ highestDay: 10, pendingDay: 10, activatedDay: null, activatedKind: null });
+  expect(container.textContent).toContain("Teff: +15% sugar, +15% tang");
+  expect(container.textContent).toContain("This sack waits until you use it.");
+  now += 1;
+  game.advance(0.1);
+  expect(state.daily.pendingDay).toBe(10);
+  expect(state.daily.highestDay).toBe(11);
+  control(container, "Use daily flour").click();
+  expect(state.daily).toEqual({ highestDay: 11, pendingDay: null, activatedDay: 11, activatedKind: 10 });
+  expect(container.textContent).toContain("Teff: +15% sugar, +15% tang. Active until the end of this UTC day.");
+  expect(control(container, "Use daily flour").hidden).toBe(true);
+  now = 12 * UTC_DAY_MS;
+  hidden = true;
+  game.advance(0.1);
+  expect(state.daily.highestDay).toBe(11);
+  hidden = false;
+  game.setAccess("reader");
+  game.advance(0.1);
+  expect(state.daily.highestDay).toBe(11);
+  game.setAccess("writer");
+  game.advance(0.1);
+  expect(state.daily.pendingDay).toBe(12);
+  hidden = true;
+  control(container, "Use daily flour").click();
+  expect(state.daily.pendingDay).toBe(12);
+  hidden = false;
+  now = 11 * UTC_DAY_MS;
+  control(container, "Use daily flour").click();
+  expect(state.daily.pendingDay).toBe(12);
+  expect(state.daily.activatedDay).toBe(11);
+});
+
+test("ui: daily flour arrives on the browser observation path after away returns", () => {
+  const state = newGame(1);
+  let now = 12 * UTC_DAY_MS;
+  const game = mountGame(root(), { state, now: () => now });
+  game.observe(now, false);
+  expect(state.daily.highestDay).toBeNull();
+  now += UTC_DAY_MS;
+  game.observe(now);
+  expect(state.daily.highestDay).toBeNull();
+  now += 100;
+  game.observe(now);
+  expect(state.daily).toEqual({ highestDay: 13, pendingDay: 13, activatedDay: null, activatedKind: null });
+  now += 100;
+  game.observe(now, false);
+  expect(state.daily.pendingDay).toBe(13);
+});
+
+test("ui: milestone text covers exactly forty shots and thirty Chronicle pages", () => {
+  expect(Object.keys(crumbShotText).sort()).toEqual(CRUMB_SHOTS.map(rule => rule.id).sort());
+  expect(Object.keys(chroniclePageText).sort()).toEqual(CHRONICLE_PAGES.map(rule => rule.id).sort());
+  expect(Object.values(crumbShotText)).toHaveLength(40);
+  expect(new Set(Object.values(crumbShotText).map(([title]) => title)).size).toBe(40);
+  expect(new Set(Object.values(crumbShotText).map(([, description]) => description)).size).toBe(40);
+  expect(new Set(Object.values(chroniclePageText)).size).toBe(30);
+  expect(CRUMB_SHOTS.filter(rule => rule.hidden)).toHaveLength(20);
+});
+
+test("ui: first Crumb Shot announces an accessible album link and hidden shots stay secret", () => {
+  const app = root();
+  const state = newGame(1);
+  const game = mountGame(app, { state, now: () => 1000 });
+  expect(app.querySelector<HTMLElement>(".shot-award")!.hidden).toBe(true);
+  state.milestones.counts.feeds = 50;
+  updateMilestones(state);
+  game.advance(0);
+  expect(app.querySelector('.shot-award [role="status"]')?.textContent).toBe("Crumb Shot earned: A familiar shadow.");
+  const link = app.querySelector<HTMLAnchorElement>(".shot-award a")!;
+  expect(link.textContent).toBe("View Crumb Shots");
+  expect(link.getAttribute("href")).toBe("#earned-crumb-shots");
+  link.click();
+  expect(document.activeElement?.id).toBe("earned-crumb-shots");
+  expect(state.revealed).not.toContain("Chronicle");
+  expect(app.querySelector(".earned-shots")?.textContent).toBe("A familiar shadow: Feed the jar 50 times.");
+  for (const rule of CRUMB_SHOTS.filter(rule => rule.hidden)) {
+    expect(app.textContent).not.toContain(crumbShotText[rule.id][0]);
+    expect(app.textContent).not.toContain(crumbShotText[rule.id][1]);
+  }
+  state.milestones.shots.push("cold-tenth");
+  game.advance(0);
+  expect(app.querySelector(".earned-shots")?.textContent).toContain("Bring a scarf: Clear shelf 10 without owning a Warm Spot.");
+  state.revealed.push("Chronicle");
+  game.advance(0);
+  control(app, "Chronicle").click();
+  expect(app.querySelector(".chronicle-pages")?.textContent).toBe(chroniclePageText["the-hand"] + chroniclePageText["daily-bread"]);
+  expect(app.textContent).toContain("2 of 30 pages opened.");
+});
+
+test("ui: earned Chronicle pages feed both cell thought paths without changing RNG", () => {
+  const brush = { fillStyle: "", imageSmoothingEnabled: true, fillRect: vi.fn() };
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(brush as unknown as CanvasRenderingContext2D);
+  const state = newGame(48);
+  state.cells = 1;
+  state.milestones.pages = CHRONICLE_PAGES.map(rule => rule.id);
+  const app = root();
+  const game = mountGame(app, { state, now: () => 1000 });
+  const rng = state.rng.state;
+  control(app, "Hear a cell").click();
+  const earnedThought = app.querySelector(".cell-thought")!.textContent;
+  expect(earnedThought).toContain("I can hold the ladder when you are ready.");
+  const canvas = app.querySelector("canvas")!;
+  canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 192, height: 256 }) as DOMRect;
+  game.sceneFrame(1000);
+  const cell = paintedCells(state, 0, false)[0]!;
+  canvas.dispatchEvent(new browser.MouseEvent("click", { clientX: cell.x, clientY: cell.y }) as unknown as Event);
+  expect(app.querySelector(".cell-thought")!.textContent).toBe(earnedThought);
+  expect(state.rng.state).toBe(rng);
+  state.milestones.pages = [];
+  control(app, "Hear an idle").click();
+  expect(app.querySelector(".cell-thought")!.textContent).not.toBe(earnedThought);
+});
 
 test("ui: every unlocked tab renders", () => {
   const app = root();
@@ -86,6 +212,77 @@ test("ui: can play the opening batch using browser controls", () => {
   control(app, "Buy Bubble").click();
   expect(state.buildings.Bubble).toBe(1);
   expect(state.housing).toBe(15);
+});
+
+test("ui: automation controls show unlocked helpers and validate ratios and bake target", () => {
+  const app = root();
+  const state = newGame(912);
+  state.permanent.bakes = 20;
+  state.bestShelf = 25;
+  state.permanent.trialsWon.push("Neglect");
+  state.revealed.push("Settings");
+  mountGame(app, { state, now: () => 1000 });
+  control(app, "Settings").click();
+  const toggles = Array.from(app.querySelectorAll<HTMLInputElement>('.automation-settings input[type="checkbox"]'));
+  expect(toggles).toHaveLength(4);
+  expect(toggles.every(input => !input.disabled)).toBe(true);
+  const helperKeys = ["ratioKeeper", "buildersHand", "steward", "bakersTimer"] as const;
+  toggles.forEach((input, index) => { input.click(); expect(state.automation[helperKeys[index]!]).toBe(true); });
+  expect(app.textContent).toContain("Target worker ratios (parts per total)");
+  const millerRatio = app.querySelector<HTMLInputElement>('input[aria-label="Miller target ratio"]')!;
+  millerRatio.value = "1000001";
+  millerRatio.dispatchEvent(new Event("change", { bubbles: true }));
+  expect(millerRatio.value).toBe("0");
+  const target = app.querySelector<HTMLInputElement>('input[aria-label="Bake automatically at shelf"]')!;
+  target.value = "9";
+  target.dispatchEvent(new Event("change", { bubbles: true }));
+  expect(target.value).toBe("15");
+  const readOnlyState = newGame(913);
+  readOnlyState.permanent.bakes = 20;
+  readOnlyState.fridge.shelf = 11;
+  readOnlyState.automation.bakersTimer = true;
+  const readOnly = mountGame(root(), { state: readOnlyState, now: () => 1000 });
+  readOnly.setAccess("reader");
+  readOnly.advance(1);
+  expect(readOnly.snapshot().permanent.bakes).toBe(20);
+});
+
+test("ui: baker timer commits only after positive visible active progress and stops after a failed batch save", () => {
+  const app = root();
+  const state = newGame(914);
+  state.permanent.bakes = 20;
+  state.fridge.shelf = 11;
+  state.automation.bakersTimer = true;
+  state.automation.bakeShelf = 10;
+  state.revealed.push("Settings");
+  const commitBake = vi.fn<(next: typeof state) => boolean>().mockReturnValueOnce(false).mockReturnValue(true);
+  let hidden = false;
+  const game = mountGame(app, { state, now: () => 1000, commitBake, sceneMode: () => ({ hidden, reduced: true }) });
+  control(app, "Settings").click();
+  game.advance(0);
+  expect(commitBake).not.toHaveBeenCalled();
+  hidden = true;
+  game.advance(0.1);
+  expect(commitBake).not.toHaveBeenCalled();
+  hidden = false;
+  game.advance(0.1);
+  expect(commitBake).toHaveBeenCalledTimes(1);
+  expect(commitBake.mock.calls[0]?.[0].permanent.bakes).toBe(21);
+  expect(game.snapshot().permanent.bakes).toBe(20);
+  game.advance(0.1);
+  expect(commitBake).toHaveBeenCalledTimes(1);
+  expect(game.snapshot().permanent.bakes).toBe(20);
+  const readerState = newGame(915);
+  readerState.permanent.bakes = 20;
+  readerState.fridge.shelf = 11;
+  readerState.automation.bakersTimer = true;
+  readerState.automation.bakeShelf = 10;
+  const readerCommit = vi.fn(() => true);
+  const reader = mountGame(root(), { state: readerState, now: () => 1000, commitBake: readerCommit });
+  reader.setAccess("reader");
+  reader.advance(1);
+  expect(readerCommit).not.toHaveBeenCalled();
+  expect(readerState.permanent.bakes).toBe(20);
 });
 
 test("ui: Jar tracks the next goal and a raisin claim", () => {
@@ -193,6 +390,42 @@ test("ui: Bake shows exact current and best Mother rates only with a quote", () 
   state.fridge.shelf = 1;
   game.advance(0);
   expect(app.querySelector(".bake-advisor")).toBeNull();
+});
+
+test("ui: bake can select the next Trial and abandon it without resetting the batch", () => {
+  const app = root();
+  const state = newGame(43);
+  state.revealed.push("Bake", "Trials");
+  state.bestShelf = 30;
+  state.fridge.shelf = 11;
+  const commitBake = vi.fn<(next: typeof state) => boolean>().mockReturnValue(true);
+  mountGame(app, { state, now: () => 1000, commitBake });
+  control(app, "Bake").click();
+  const choice = app.querySelector<HTMLSelectElement>('select[aria-label="Next batch"]')!;
+  const neglect = Array.from(choice.options).find(option => option.value === "Neglect")!;
+  expect(neglect.disabled).toBe(true);
+  expect(neglect.textContent).toContain("requires Diastase, Fermentation, Symbiosis, Acid Wall in Memory");
+  choice.value = "Rye";
+  choice.dispatchEvent(new Event("change", { bubbles: true }));
+  expect(app.textContent).toContain("Rye: reach shelf 15 to win.");
+  control(app, "Bake this batch").click();
+  control(app, "Confirm bake").click();
+  expect(commitBake).toHaveBeenCalledTimes(1);
+  expect(commitBake.mock.calls[0]?.[0].activeTrial).toBe("Rye");
+
+  state.activeTrial = "Rye";
+  state.trialClass = "Rye";
+  const shelf = state.fridge.shelf;
+  control(app, "Trials").click();
+  expect(app.textContent).toContain("Trials won: None yet. Rewards are permanent and each is awarded once.");
+  expect(app.textContent).toContain("Rye: clear shelf 15 to win. Current shelf: 10. The Trial stays active until you bake or abandon it.");
+  control(app, "Abandon Trial").click();
+  expect(app.textContent).toContain("the Trial win is not earned");
+  control(app, "Abandon this Trial? The batch stays and the Trial win is not earned.").click();
+  expect(state.activeTrial).toBeNull();
+  expect(state.fridge.shelf).toBe(shelf);
+  expect(state.trialClass).toBe("Rye");
+  expect(state.permanent.trialsWon).not.toContain("Rye");
 });
 
 test("ui: save transfer keeps progress on error and opens valid text", () => {
@@ -383,6 +616,125 @@ test("scene: no canvas, the game still runs", () => {
   game.advance(0.1);
   expect(state.ticks).toBe(1);
   expect(state.resources.flour).toBe(5);
+});
+
+test("ui: Jar Feast action and Fridge Wall show the saved state", () => {
+  const app = root();
+  const state = newGame(44);
+  state.revealed.push("Fridge", "Chronicle");
+  state.fridge.shelf = 20;
+  state.fridge.jar = 1;
+  state.fridge.moldHp = 0;
+  state.feast = { used: true, remainingTicks: 37 };
+  state.permanent.wall = [{ name: "Captain Mirela the Sour", shelf: 20, batch: 0, monarchIndex: 2 }];
+  mountGame(app, { state, now: () => 1000 });
+  expect(control(app, "Jar")).toBeTruthy();
+  expect(app.textContent).toContain("The Feast is underway · 4 seconds left.");
+  control(app, "Chronicle").click();
+  expect(app.textContent).toContain("Captain Mirela the Sour, who felled Lord Rhizopus of the Bread Bin on shelf 20, batch 1");
+  control(app, "Jar").click();
+  expect(app.textContent).toContain("The Feast is underway");
+});
+
+test("ui: painted cell pointer selection and keyboard action share a thought without changing RNG", () => {
+  const brush = { fillStyle: "", imageSmoothingEnabled: true, fillRect: vi.fn() };
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(brush as unknown as CanvasRenderingContext2D);
+  const app = root();
+  const state = newGame(47);
+  state.cells = 10;
+  state.jobs.miller = 10;
+  const seed = state.rng.state;
+  const game = mountGame(app, { state, now: () => 1000, sceneMode: () => ({ hidden: false, reduced: true }), manageProgress: true });
+  game.setAccess("writer");
+  const hear = control(app, "Hear a cell");
+  hear.click();
+  expect(app.querySelector(".cell-thought")?.textContent).toContain(":");
+  const canvas = app.querySelector("canvas")!;
+  canvas.getBoundingClientRect = () => ({ x: 0, y: 0, left: 0, top: 0, right: 192, bottom: 256,
+    width: 192, height: 256, toJSON: () => ({}) });
+  app.querySelector(".cell-thought")!.textContent = "";
+  canvas.dispatchEvent(new browser.MouseEvent("click", { clientX: 58, clientY: 161, bubbles: true }) as unknown as Event);
+  const selected = app.querySelector(".cell-thought")?.textContent;
+  expect(selected).toContain(":");
+  expect(state.rng.state).toBe(seed);
+  control(app, "Hear a Miller").click();
+  expect(app.querySelector(".cell-thought")?.textContent).toBe(selected);
+  expect(state.rng.state).toBe(seed);
+  expect(game.hasCanvas).toBe(true);
+});
+
+test("ui: cell selection survives Jar rebuilds with one canvas listener", () => {
+  const brush = { fillStyle: "", imageSmoothingEnabled: true, fillRect: vi.fn() };
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(brush as unknown as CanvasRenderingContext2D);
+  const listeners = vi.spyOn(HTMLCanvasElement.prototype, "addEventListener");
+  const app = root();
+  const state = newGame(48);
+  state.cells = 1;
+  state.revealed.push("Chronicle");
+  const game = mountGame(app, { state, now: () => 1000 });
+  const canvas = app.querySelector("canvas")!;
+  canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 192, height: 256 }) as DOMRect;
+  for (let visit = 0; visit < 3; visit += 1) {
+    control(app, "Chronicle").click();
+    control(app, "Jar").click();
+    game.sceneFrame(1000 + visit * 100);
+    const cell = paintedCells(state, 0, false)[0]!;
+    canvas.dispatchEvent(new browser.MouseEvent("click", { clientX: cell.x, clientY: cell.y }) as unknown as Event);
+    expect(app.querySelector(".cell-thought")?.textContent).toContain(":");
+    expect(document.activeElement).toBe(control(app, "Hear an idle"));
+  }
+  expect(listeners.mock.calls.filter((args, index) => args[0] === "click"
+    && listeners.mock.contexts[index] === canvas)).toHaveLength(1);
+});
+
+test("ui: animated cell clicks use the last painted frame between draws", () => {
+  const brush = { fillStyle: "", imageSmoothingEnabled: true, fillRect: vi.fn() };
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(brush as unknown as CanvasRenderingContext2D);
+  const app = root();
+  const state = newGame(48);
+  state.cells = 1;
+  const game = mountGame(app, { state, now: () => 1000, sceneMode: () => ({ hidden: false, reduced: false }) });
+  const canvas = app.querySelector("canvas")!;
+  canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 192, height: 256 }) as DOMRect;
+  game.sceneFrame(1200);
+  expect(game.sceneFrame(1201)).toBeUndefined();
+  const cell = paintedCells(state, 1200, true)[0]!;
+  canvas.dispatchEvent(new browser.MouseEvent("click", { clientX: cell.x + 3, clientY: cell.y + 3 }) as unknown as Event);
+  expect(app.querySelector(".cell-thought")?.textContent).toContain(":");
+  expect(document.activeElement).toBe(control(app, "Hear an idle"));
+});
+
+test("ui: Feast is hidden before shelf 20 and starts only once per batch", () => {
+  const app = root();
+  const state = newGame(49);
+  state.revealed.push("Fridge");
+  state.fridge.shelf = 20;
+  state.fridge.moldHp = 0;
+  const game = mountGame(app, { state, now: () => 1000 });
+  expect(app.querySelector("button.primary")?.textContent).toBe("Feed the jar");
+  state.fridge.shelf = 21;
+  state.fridge.moldHp = 1;
+  const feast = control(app, "Hold a Feast");
+  expect(feast.classList.contains("primary")).toBe(true);
+  expect(feast.hidden).toBe(false);
+  feast.click();
+  expect(state.feast).toEqual({ used: true, remainingTicks: 600 });
+  expect(feast.disabled).toBe(true);
+  expect(app.textContent).toContain("The Feast is underway · 60 seconds left.");
+});
+
+test("ui: cell thoughts have 120 distinct job lines and unlock one per Chronicle page", () => {
+  const jobs = Object.keys(CELL_THOUGHT_BASE);
+  const all = [...Object.values(CELL_THOUGHT_BASE).flat(), ...Object.values(CELL_THOUGHT_CATALOG).flat()];
+  expect(all).toHaveLength(120);
+  expect(new Set(all).size).toBe(120);
+  expect(jobs.map(job => cellThoughtLines(job).length)).toEqual([2, 2, 2, 2, 2, 2]);
+  for (let pages = 0; pages <= 108; pages += 1) {
+    expect(jobs.reduce((count, job) => count + cellThoughtLines(job, pages).length, 0)).toBe(12 + pages);
+    for (const job of jobs) expect(cellThoughtLines(job, pages).every(line =>
+      [...CELL_THOUGHT_BASE[job]!, ...CELL_THOUGHT_CATALOG[job]!].includes(line))).toBe(true);
+  }
+  expect(jobs.reduce((count, job) => count + cellThoughtLines(job, 500).length, 0)).toBe(120);
 });
 
 test("save: a read-only tab never steps the game", () => {
@@ -613,6 +965,41 @@ test("bake: confirmation creates one loaf and returns to the Jar", () => {
   expect(commitBake).toHaveBeenCalledTimes(2);
   control(app, "Bakery").click();
   expect(app.textContent).toContain("Latest on the rack: size 10 Boule.");
+});
+
+test("bakery: keyboard controls move, return, and confirm an exact sale", () => {
+  const app = root();
+  const state = newGame(1);
+  state.revealed.push("Bakery");
+  state.permanent.loaves.push({ id: 17, kind: "Boule", size: 10, motherClaimed: 37.5 });
+  state.permanent.bakeryWindow.push({ slot: 0, loaf: { id: 18, kind: "Miche", size: 4, motherClaimed: 12 } });
+  const game = mountGame(app, { state, now: () => 1000 });
+  control(app, "Bakery").click();
+  expect(app.textContent).toContain("1 loaf on the rack.");
+  const loaf = control(app, "Loaf 17: size 10 Boule");
+  loaf.focus();
+  loaf.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  loaf.click();
+  expect(control(app, "Return selected loaf to rack").disabled).toBe(true);
+  expect(control(app, "Empty window cell 7").disabled).toBe(true);
+  control(app, "Place selected loaf").click();
+  expect(state.permanent.bakeryWindow).toEqual([
+    { slot: 0, loaf: { id: 18, kind: "Miche", size: 4, motherClaimed: 12 } },
+    { slot: 1, loaf: { id: 17, kind: "Boule", size: 10, motherClaimed: 37.5 } },
+  ]);
+  const occupied = control(app, "Window cell 2: Boule, size 10");
+  occupied.focus();
+  occupied.click();
+  control(app, "Return selected loaf to rack").click();
+  expect(state.permanent.loaves.map(item => item.id)).toEqual([17]);
+  control(app, "Loaf 17: size 10 Boule").click();
+  const sale = Array.from(app.querySelectorAll("p")).find(item => item.textContent?.startsWith("Sell size 10 Boule for"))!;
+  expect(sale.textContent).toBe("Sell size 10 Boule for 3.75 Mother");
+  sale.focus();
+  control(app, "Confirm sale").click();
+  expect(state.permanent.mother).toBe(3.75);
+  expect(state.permanent.loaves).toEqual([]);
+  expect(game.snapshot().permanent.mother).toBe(3.75);
 });
 
 function risingGame(saveSucceeds: boolean) {

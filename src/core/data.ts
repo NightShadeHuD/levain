@@ -8,7 +8,113 @@ export const SCIENTIFIC_START_EXPONENT = 3;
 export const VALUE_CAP = 1e300;
 export const MIN_GROWING_PRICE_FACTOR = 1.1;
 
-export const SAVE_VERSION = 15;
+export const SAVE_VERSION = 21;
+export const UTC_DAY_MS = 86_400_000;
+export const DAILY_FLOUR = [
+  { name: "Spelt", bonuses: { flour: 25 } },
+  { name: "Einkorn", bonuses: { growth: 25 } },
+  { name: "Emmer", bonuses: { tang: 25 } },
+  { name: "Rye", bonuses: { rise: 25 } },
+  { name: "Malted barley", bonuses: { sugar: 25 } },
+  { name: "Buckwheat", bonuses: { murmurs: 25 } },
+  { name: "Khorasan", bonuses: { flour: 15, growth: 15 } },
+  { name: "Oat", bonuses: { growth: 15, sugar: 15 } },
+  { name: "Sorghum", bonuses: { tang: 15, rise: 15 } },
+  { name: "Millet", bonuses: { flour: 15, murmurs: 15 } },
+  { name: "Teff", bonuses: { sugar: 15, tang: 15 } },
+  { name: "Rice", bonuses: { rise: 15, murmurs: 15 } },
+] as const;
+export type DailyStat = "flour" | "growth" | "tang" | "rise" | "sugar" | "murmurs";
+export const CRUMB_SHOT_FLOUR_PERCENT = 0.01;
+export const MILESTONE_NO_WARM_SHELF = 10;
+export const MILESTONE_FAST_BAKE_TICKS = 6000;
+export const MILESTONE_STIFF_HYDRATION = 0.5;
+export const MILESTONE_COUNTERS = ["feeds", "wins", "noWarm", "fastBake", "stiffWin", "grudgeWin"] as const;
+
+export type MilestoneMetric = "feeds" | "wins" | "noWarm" | "fastBake" | "stiffWin" | "grudgeWin"
+  | "shelf" | "bakes" | "research" | "cells" | "mother" | "arrangements" | "trials" | "strains" | "heritage" | "flour" | "murmurs";
+type MilestoneRule = { metric: MilestoneMetric; at: number };
+export const CRUMB_SHOTS = [
+  { id: "fifty-feeds", metric: "feeds", at: 50, hidden: false },
+  { id: "five-hundred-feeds", metric: "feeds", at: 500, hidden: false },
+  { id: "hundred-feeds", metric: "feeds", at: 100, hidden: false },
+  { id: "thousand-feeds", metric: "feeds", at: 1000, hidden: false },
+  { id: "first-victory", metric: "wins", at: 1, hidden: false },
+  { id: "ten-victories", metric: "wins", at: 10, hidden: false },
+  { id: "first-shelf", metric: "shelf", at: 1, hidden: false },
+  { id: "fifth-shelf", metric: "shelf", at: 5, hidden: false },
+  { id: "tenth-shelf", metric: "shelf", at: 10, hidden: false },
+  { id: "first-bake", metric: "bakes", at: 1, hidden: false },
+  { id: "five-bakes", metric: "bakes", at: 5, hidden: false },
+  { id: "ten-bakes", metric: "bakes", at: 10, hidden: false },
+  { id: "first-research", metric: "research", at: 1, hidden: false },
+  { id: "five-research", metric: "research", at: 5, hidden: false },
+  { id: "hundred-cells", metric: "cells", at: 100, hidden: false },
+  { id: "first-mother", metric: "mother", at: 1, hidden: false },
+  { id: "first-arrangement", metric: "arrangements", at: 1, hidden: false },
+  { id: "first-trial", metric: "trials", at: 1, hidden: false },
+  { id: "first-strain", metric: "strains", at: 1, hidden: false },
+  { id: "first-heritage", metric: "heritage", at: 1, hidden: false },
+  { id: "cold-tenth", metric: "noWarm", at: 1, hidden: true },
+  { id: "quick-bake", metric: "fastBake", at: 1, hidden: true },
+  { id: "stiff-victory", metric: "stiffWin", at: 1, hidden: true },
+  { id: "old-grudge", metric: "grudgeWin", at: 1, hidden: true },
+  { id: "ten-thousand-feeds", metric: "feeds", at: 10000, hidden: true },
+  { id: "hundred-victories", metric: "wins", at: 100, hidden: true },
+  { id: "twentieth-shelf", metric: "shelf", at: 20, hidden: true },
+  { id: "fiftieth-shelf", metric: "shelf", at: 50, hidden: true },
+  { id: "hundredth-shelf", metric: "shelf", at: 100, hidden: true },
+  { id: "thousandth-shelf", metric: "shelf", at: 1000, hidden: true },
+  { id: "back-wall", metric: "shelf", at: 2000, hidden: true },
+  { id: "twenty-bakes", metric: "bakes", at: 20, hidden: true },
+  { id: "hundred-bakes", metric: "bakes", at: 100, hidden: true },
+  { id: "ten-research", metric: "research", at: 10, hidden: true },
+  { id: "thousand-cells", metric: "cells", at: 1000, hidden: true },
+  { id: "thousand-mother", metric: "mother", at: 1000, hidden: true },
+  { id: "four-arrangements", metric: "arrangements", at: 4, hidden: true },
+  { id: "all-arrangements", metric: "arrangements", at: 8, hidden: true },
+  { id: "thousand-flour", metric: "flour", at: 1000, hidden: true },
+  { id: "thousand-murmurs", metric: "murmurs", at: 1000, hidden: true },
+] as const satisfies readonly (MilestoneRule & { id: string; hidden: boolean })[];
+export type CrumbShotId = typeof CRUMB_SHOTS[number]["id"];
+export const CHRONICLE_PAGES = [
+  { id: "the-hand", metric: "feeds", at: 1 },
+  { id: "daily-bread", metric: "feeds", at: 10 },
+  { id: "a-hundred-visits", metric: "feeds", at: 100 },
+  { id: "a-thousand-visits", metric: "feeds", at: 1000 },
+  { id: "first-guard", metric: "wins", at: 1 },
+  { id: "ten-jars", metric: "wins", at: 10 },
+  { id: "first-shelf", metric: "shelf", at: 1 },
+  { id: "the-fifth", metric: "shelf", at: 5 },
+  { id: "the-tenth", metric: "shelf", at: 10 },
+  { id: "the-twentieth", metric: "shelf", at: 20 },
+  { id: "the-fiftieth", metric: "shelf", at: 50 },
+  { id: "the-hundredth", metric: "shelf", at: 100 },
+  { id: "the-back-wall", metric: "shelf", at: 2000 },
+  { id: "first-ponderer", metric: "research", at: 1 },
+  { id: "glass-school", metric: "research", at: 5 },
+  { id: "glass-library", metric: "research", at: 10 },
+  { id: "first-oven", metric: "bakes", at: 1 },
+  { id: "five-ovens", metric: "bakes", at: 5 },
+  { id: "ten-ovens", metric: "bakes", at: 10 },
+  { id: "twenty-ovens", metric: "bakes", at: 20 },
+  { id: "the-crowd", metric: "cells", at: 100 },
+  { id: "the-city", metric: "cells", at: 1000 },
+  { id: "mother", metric: "mother", at: 1 },
+  { id: "inheritance", metric: "heritage", at: 1 },
+  { id: "a-stranger", metric: "strains", at: 1 },
+  { id: "the-trial", metric: "trials", at: 1 },
+  { id: "the-display", metric: "arrangements", at: 1 },
+  { id: "the-market", metric: "arrangements", at: 4 },
+  { id: "the-grudge", metric: "grudgeWin", at: 1 },
+  { id: "harvest-festival", metric: "arrangements", at: 8 },
+] as const satisfies readonly (MilestoneRule & { id: string })[];
+export type ChroniclePageId = typeof CHRONICLE_PAGES[number]["id"];
+export const AUTOMATION_RATIO_MAX = 1_000_000;
+export const AUTOMATION_RATIO_BAKES = 3;
+export const AUTOMATION_BUILDER_SHELF = 25;
+export const AUTOMATION_TIMER_BAKES = 20;
+export const AUTOMATION_DEFAULT_BAKE_SHELF = 15;
 export const FORAY_JARS = 5;
 export const FORAY_RESEARCH = "Cartography";
 export const FORAY_PRICE_PER_SHELF = 10;
@@ -28,6 +134,9 @@ export const MAX_ADVANCE_SECONDS = 48 * 60 * 60 * 2;
 export const AWAY_GAP_SECONDS = 60;
 export const SECONDS_PER_MINUTE = 60;
 export const TICKS_PER_MINUTE = SECONDS_PER_MINUTE / STEP_SECONDS;
+export const FEAST_FIRST_SHELF = 20;
+export const FEAST_TICKS = TICKS_PER_MINUTE;
+export const FEAST_JOB_FACTOR = 2;
 export const RAISIN_MIN_TICKS = 3 * TICKS_PER_MINUTE;
 export const RAISIN_MAX_TICKS = 8 * TICKS_PER_MINUTE;
 export const RAISIN_RNG_SALT = 0x72616973;
@@ -124,6 +233,25 @@ export const BAKERY_RACK_LIMIT = 300;
 export const LOAF_REFUND_FACTOR = 0.1;
 export const LOAF_KINDS = ["Boule", "Pumpernickel", "Pretzel", "Focaccia", "Miche", "Hardtack", "Blue Loaf"] as const;
 export type LoafKind = typeof LOAF_KINDS[number];
+export const BAKERY_SIDE = 6;
+export const BAKERY_INITIAL_SLOTS = 6;
+export const LOAF_SIZE_PERCENT_DIVISOR = 10;
+export const BAKERY_VARIETY_PERCENT = 2;
+export const BAKERY_CHESSBOARD_PERCENT = 4;
+export const BAKERY_FULL_LINE_FACTOR = 1.25;
+export const BAKERY_SHOP_FACTOR = 1.5;
+export const BAKERY_TOWER_FACTOR = 1.1;
+export const BAKERY_SAMPLER_FACTOR = 1.2;
+export const BAKERY_BREAD_LINE_FACTOR = 2;
+export const BAKERY_WREATH_FACTOR = 2;
+export const BAKERY_CORNER_SHOP_FACTOR = 2;
+export const BAKERY_MARKET_KEEPSAKE_SLOTS = 1;
+export const BAKERY_MARKET_SHAPES = [[2, 3], [3, 2]] as const;
+export const BAKERY_CHESSBOARD_SIDE = 4;
+export const BAKERY_ARRANGEMENTS = ["The Market Stall", "The Bread Line", "The Wreath", "The Corner Shop", "The Chessboard", "The Tower", "The Sampler", "The Shop Window"] as const;
+export type BakeryArrangement = typeof BAKERY_ARRANGEMENTS[number];
+export const LOAF_STATS = { Boule: "growth", Pumpernickel: "flour", Pretzel: "guardHp", Focaccia: "rise", Miche: "sugar", Hardtack: "murmurs", "Blue Loaf": "guardAttack" } as const;
+export const TRIAL_LOAVES = { Rye: "Pumpernickel", Salt: "Pretzel", "Hot Kitchen": "Focaccia", "Whole Grain": "Miche", Neglect: "Hardtack", Contamination: "Blue Loaf" } as const;
 export const HERITAGE_COST_FACTOR = 1.35;
 
 export const STRAIN_SHELF_LIMIT = 20;
@@ -145,6 +273,9 @@ export const STRAIN_BONUS_KINDS = ["growth", "flour", "sugar", "rise", "tang", "
 export type StrainBonusKind = typeof STRAIN_BONUS_KINDS[number];
 export const STRAIN_GRAINS = ["Rye", "Emmer", "Spelt", "Barley", "Einkorn", "Oats"] as const;
 export const STRAIN_KEEPERS = ["Grandmother Ilse", "Baker Ada", "Aunt Tove", "Master Lin", "Uncle Soren", "Miller Bea"] as const;
+export const WALL_LIMIT = 100;
+export const CAPTAIN_NAME_LIMIT = 100;
+export const CAPTAIN_EPITHETS = ["the Sour", "the Steady", "the Jarwise", "the Brined", "the Bold", "of the Last Crumb"] as const;
 export const STRAIN_NAME_LIMIT = 96;
 
 interface HeritageDefinition {
@@ -175,6 +306,12 @@ export const TRIAL_OPEN_SHELF = {
   Rye: 15, Salt: 20, "Hot Kitchen": 25, "Whole Grain": 25, Neglect: 30, Contamination: 40,
 } as const;
 export type Trial = keyof typeof TRIAL_OPEN_SHELF;
+export const TRIAL_TARGET_SHELF = { ...TRIAL_OPEN_SHELF, Neglect: 25 } as const;
+export const TRIAL_NAMES = Object.keys(TRIAL_OPEN_SHELF) as Trial[];
+export const TRIAL_RULES = { saltGrowth: 0.4, hotSpeed: 2, tangLoss: 0.02, wholeFlour: 3, wholeEnzymer: 0.33,
+  contaminationPerMinute: 0.01, protectedGuardShare: 0.1 } as const;
+export const TRIAL_REWARDS = { bubbleHousing: 0.4, guardHp: 1.5, sourer: 2, enzymer: 1.5 } as const;
+export const NEGLECT_MEMORY = ["Diastase", "Fermentation", "Symbiosis", "Acid Wall"] as const;
 export const VALOUR_PER_JAR = 5;
 export const GEAR_NAMES = ["Acid Spears", "Crust Shields"] as const;
 export type Gear = typeof GEAR_NAMES[number];

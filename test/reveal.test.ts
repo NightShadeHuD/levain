@@ -37,7 +37,7 @@ test("reveal: a tab appears only when its system unlocks", () => {
   state.resources.flour = 0;
   state.resources.murmurs = 0;
   step(state, 0);
-  expect(visibleTabs(state)).toEqual(["Jar", "Work", "Build", "Murmurs", "Fridge", "Chronicle", "Settings"]);
+  expect(visibleTabs(state)).toEqual(["Jar", "Work", "Build", "Murmurs", "Fridge", "Chronicle", "Crumb Shots", "Settings"]);
 
   const converted = newGame(2);
   converted.resources.flour = 24.98;

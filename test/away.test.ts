@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { awayCapSeconds, observeTime } from "../src/core/away";
 import { quoteBake } from "../src/core/bake";
+import { startFeast } from "../src/core/culture";
 import { assign } from "../src/core/jobs";
 import { updateReveal } from "../src/core/reveal";
 import { deserialise, serialise } from "../src/core/save";
@@ -167,15 +168,48 @@ test("away: the return data records counted time, gains, shelves, guard losses a
 });
 
 test("away: no bakes, daily flour or Feasts while away", () => {
+  const plain = starting();
+  plain.jobs.miller = 1;
+  const daily = structuredClone(plain);
+  daily.daily = { highestDay: 0, pendingDay: null, activatedDay: 0, activatedKind: 0 };
+  const kept = structuredClone(daily.daily);
+  observeTime(daily, 160_000); observeTime(plain, 160_000);
+  expect(daily.daily).toEqual(kept);
+  expect(daily).toEqual({ ...plain, daily: kept });
+  const pending = starting();
+  pending.daily = { highestDay: 1, pendingDay: 1, activatedDay: null, activatedKind: null };
+  observeTime(pending, 10 * 86_400_000);
+  expect(pending.daily).toEqual({ highestDay: 1, pendingDay: 1, activatedDay: null, activatedKind: null });
   const state = starting();
   state.research.push("Diastase", "Fermentation", "Symbiosis", "Acid Wall");
   state.bestShelf = 10;
   Object.assign(state.fridge, { shelf: 11, bankedMother: 32 });
+  state.permanent.bakes = 20;
+  state.automation.bakersTimer = true;
+  state.automation.bakeShelf = 10;
   observeTime(state, 160_000);
   expect(state.fridge).toMatchObject({ shelf: 11, bankedMother: 32 });
+  expect(state.permanent.bakes).toBe(20);
   expect(state.resources.flour).toBe(0);
   expect(state.rng.state).toBe(17);
   expect(state.flavor).toBe(1);
+
+  const withoutFeast = starting();
+  withoutFeast.research.push(...state.research);
+  withoutFeast.bestShelf = 20;
+  withoutFeast.jobs.miller = 1;
+  withoutFeast.fridge.shelf = 21;
+  withoutFeast.fridge.squad = { guards: 1, attack: 1, maxHp: 1e6, hp: 1e6 };
+  const interrupted = structuredClone(withoutFeast);
+  expect(startFeast(interrupted)).toBe(true);
+  observeTime(withoutFeast, 160_000);
+  observeTime(interrupted, 160_000);
+  expect(withoutFeast.feast).toEqual({ used: false, remainingTicks: 0 });
+  expect(interrupted.feast).toEqual({ used: true, remainingTicks: 600 });
+  expect(withoutFeast.milestones.shots).toEqual([]);
+  expect(withoutFeast.resources.flour).toBeCloseTo(12, 10);
+  expect(withoutFeast.fridge.moldHp).toBeCloseTo(570, 10);
+  expect(interrupted).toEqual({ ...withoutFeast, feast: { used: true, remainingTicks: 600 } });
 });
 
 test("away: a pending raisin and its random stream wait through absence", () => {

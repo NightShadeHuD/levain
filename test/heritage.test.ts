@@ -34,12 +34,13 @@ function buyOpeningHeritage() {
   state.housing = 20;
   state.resources.sugar = 1;
   expect(feed(state, 100)).toBe(true);
-  expect(state.resources.flour).toBe(6);
+  expect(state.resources.flour).toBe(6 * 1.01);
   expect(assign(state, "miller", 2)).toBe(true);
   expect(assign(state, "ponderer", 2)).toBe(true);
   step(state, 0.1);
   expect(state.cells).toBeCloseTo(10.036, 12);
-  expect(state.resources.flour).toBeCloseTo(6.096, 12);
+  expect(state.milestones.shots).toEqual(["first-heritage"]);
+  expect(state.resources.flour).toBeCloseTo((6 + 0.096) * 1.01, 12);
   expect(assign(state, "guard", 5)).toBe(true);
   return state;
 }
@@ -51,6 +52,18 @@ test("heritage: costs and effects match the table", () => {
   expect(heritageBonus(state, "Acidity")).toBe(1);
   expect(state.resources.murmurs).toBeCloseTo(0.04, 12);
   expect(proposedSquad(state)).toEqual({ guards: 5, attack: 10, maxHp: 60, hp: 60 });
+  // A migrated legacy with preset levels has no proof of an earned shot.
+  const legacy = ready();
+  for (const name of ["Vigor", "Appetite", "Insight", "Acidity", "Crust"] as const) legacy.permanent.heritage[name] = 2;
+  legacy.housing = 20;
+  legacy.resources.sugar = 1;
+  expect(feed(legacy, 100)).toBe(true);
+  expect(legacy.resources.flour).toBe(6);
+  expect(assign(legacy, "miller", 2)).toBe(true);
+  expect(assign(legacy, "ponderer", 2)).toBe(true);
+  step(legacy, 0.1);
+  expect(legacy.resources.flour).toBeCloseTo(6.096, 12);
+  expect(legacy.milestones.shots).toEqual([]);
 });
 
 test("heritage: the original Insight and Acidity rates still compose by level", () => {

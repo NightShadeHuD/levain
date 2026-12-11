@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { JARS_PER_SHELF, MONARCH_SHELF_INTERVAL } from "../src/core/data";
 import { newGame } from "../src/core/state";
-import { fridgeEncounter, jarTimeline, makeJarPainter } from "../src/ui/scene";
+import { fridgeEncounter, hitPaintedCell, jarTimeline, makeJarPainter, paintedCells } from "../src/ui/scene";
 import { drawSprite, MONARCH_SPRITES, PALETTE } from "../src/ui/sprites";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -35,6 +35,18 @@ test("scene: sprites come from code and draw counts are capped", () => {
   state.cells = 0;
   paint(state, 1750, false, 0);
   expect(brush.fillRect.mock.results.some(({ value }) => value.color === "--jar-dough" && value.width === 86)).toBe(false);
+});
+
+test("scene: cell hits use the painted job coordinates and include a small allowance", () => {
+  const state = newGame(23);
+  state.cells = 25;
+  state.jobs.miller = 10;
+  state.jobs.ponderer = 15;
+  const cells = paintedCells(state, 0, false);
+  expect(cells[0]?.job).toBe("miller");
+  expect(cells.at(-1)?.job).toBe("ponderer");
+  expect(hitPaintedCell(state, 0, false, cells[10]!.x + 2, cells[10]!.y)).toEqual(cells[10]);
+  expect(hitPaintedCell(state, 0, false, 0, 0)).toBeNull();
 });
 
 test("scene: draws at most 30 frames a second and skips hidden tabs", () => {

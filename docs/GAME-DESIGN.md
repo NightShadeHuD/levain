@@ -425,7 +425,9 @@ Each can be switched off.
 Once per UTC day a sack of special flour arrives, picked by the date (the page passes the day number to the
 rules, which never read the clock), so everyone gets the same one: 12
 kinds, such as Spelt (+25% flour), Einkorn (+25% growth), Emmer (+25% tang). Using it is a choice, its
-bonus lasts until the UTC day ends, and missing a day costs nothing.
+bonus lasts until the UTC day of activation ends, and missing a day costs nothing. One unspent sack
+stays available across days, saves and bakes until chosen. Later days do not replace it or queue more
+sacks. At most one sack is activated per UTC date. Clock rollback never restores a spent sack or bonus.
 
 ## 14 Crumb Shots and the Chronicle
 

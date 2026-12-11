@@ -30,6 +30,33 @@ type FridgeEncounter = ReturnType<typeof fridgeEncounter>;
 type Scene = { kind: "fridge"; encounter: FridgeEncounter; damage?: { value: number; age: number } }
   | { kind: "rising"; progress: number };
 type PaintRect = (color: number, x: number, y: number, width: number, height: number) => void;
+export interface PaintedCell { id: number; job: string; x: number; y: number }
+
+export function paintedCells(state: GameState, time: number, animated: boolean): PaintedCell[] {
+  const count = Math.min(MAX_SCENE_CELLS, Math.floor(state.cells));
+  const cells: PaintedCell[] = [];
+  const sprites = [...WORKER_JOBS, "idle"] as const;
+  let jobIndex = 0;
+  let limit = state.jobs.miller;
+  const drift = animated ? Math.round(Math.sin(time / 750)) : 0;
+  const level = Math.round(176 - 19 * Math.min(4, Math.log10(1 + state.cells))) + drift;
+  for (let index = 0; index < count; index += 1) {
+    const representedCell = index / count * state.cells;
+    while (jobIndex < WORKER_JOBS.length && representedCell >= limit) {
+      jobIndex += 1;
+      const job = WORKER_JOBS[jobIndex];
+      if (job) limit += state.jobs[job];
+    }
+    const sway = animated ? Math.round(Math.sin(time / 950 + index)) : 0;
+    cells.push({ id: index, job: sprites[jobIndex]!, x: 57 + (index * 37) % 77 + sway,
+      y: level + 5 + (index * 13) % (185 - level) });
+  }
+  return cells;
+}
+
+export function hitPaintedCell(state: GameState, time: number, animated: boolean, x: number, y: number): PaintedCell | null {
+  return paintedCells(state, time, animated).find(cell => Math.abs(x - cell.x) <= 3 && Math.abs(y - cell.y) <= 3) ?? null;
+}
 export type JarPainter = (state: GameState, time: number, animated: boolean, feeds: number, scene?: Scene) =>
   { cells: number; particles: number };
 
@@ -192,7 +219,8 @@ export function makeJarPainter(canvas: HTMLCanvasElement): JarPainter | null {
     if (state.buildings["Gluten Hall"]) drawSprite(pixel, ARCH_SPRITE, 78, 176);
     if (state.buildings["Crumb Cathedral"]) drawSprite(pixel, SPIRE_SPRITE, 103, 176);
 
-    const cells = Math.min(MAX_SCENE_CELLS, Math.floor(state.cells));
+    const painted = paintedCells(state, time, animated);
+    const cells = painted.length;
     const sprites = [...WORKER_JOBS, "idle"] as const;
     let jobIndex = 0;
     let limit = state.jobs.miller;
@@ -203,10 +231,8 @@ export function makeJarPainter(canvas: HTMLCanvasElement): JarPainter | null {
         const job = WORKER_JOBS[jobIndex];
         if (job) limit += state.jobs[job];
       }
-      const sway = animated ? Math.round(Math.sin(time / 950 + index)) : 0;
-      const x = 57 + (index * 37) % 77 + sway;
-      const y = level + 5 + (index * 13) % (185 - level);
-      drawSprite(pixel, CELL_SPRITES[sprites[jobIndex]!], x, y);
+      const cell = painted[index]!;
+      drawSprite(pixel, CELL_SPRITES[cell.job as keyof typeof CELL_SPRITES], cell.x, cell.y);
     }
 
     const dust = animated ? Math.min(MAX_SCENE_PARTICLES, feeds * 6) : 0;

@@ -3,6 +3,7 @@ import { doctrineFactor } from "./doctrine";
 import { BUILDINGS, RESEARCH, RESEARCH_MULTIPLIERS, RESEARCH_NAMES, TREATISE_BASE, TREATISE_FACTOR, TREATISE_OUTPUT, VALUE_CAP, type ResearchName } from "./data";
 import { assertPlayableState, type GameState } from "./state";
 import { recordResearchReveal } from "./reveal";
+import { updateMilestones } from "./milestones";
 
 export function hasResearch(state: GameState, name: string): boolean {
   return state.research.includes(name);
@@ -28,6 +29,7 @@ export function buyResearch(state: GameState, name: ResearchName): boolean {
   state.resources[cost.resource] -= cost.amount;
   state.research.push(name);
   recordResearchReveal(state, name);
+  updateMilestones(state, ["research"]);
   if (name === "Banneton") {
     const extra = BUILDINGS.Pantry.effect.value * state.buildings.Pantry * (researchMultiplier(state, name) - 1);
     state.flourCap = Math.min(VALUE_CAP, state.flourCap + extra);

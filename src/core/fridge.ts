@@ -6,17 +6,20 @@ import {
   GUARD_BASE_ATTACK, GUARD_BASE_HP, JAR_LOOT_BASE, JAR_LOOT_FACTOR, JARS_PER_SHELF, MAX_FRIDGE_SHELF, MIN_OVERRIDE_GUARDS,
   MOLD_ATTACK_FACTOR, MOLD_BASE_ATTACK, MOLD_BASE_HP, MOLD_HP_FACTOR, MOLD_JAR_HP_STEP,
   MONARCH_COUNT, MONARCH_GRUDGE_FACTOR, MONARCH_HP_FACTOR, MONARCH_SHELF_INTERVAL, MORALE_LOSSES, MORALE_STRENGTH_FACTOR, MOTHER_BASE, MOTHER_FACTOR, MOTHER_FIRST_SHELF,
-  PERCENT_SCALE, SQUAD_REST_TICKS, STEP_SECONDS, VALOUR_PER_JAR, VALUE_CAP, type Gear,
+  CAPTAIN_EPITHETS, PERCENT_SCALE, SQUAD_REST_TICKS, STEP_SECONDS, STRAIN_KEEPERS, VALOUR_PER_JAR, VALUE_CAP, WALL_LIMIT, type Gear,
 } from "./data";
 import { idleCells } from "./jobs";
 import { doctrineFactor } from "./doctrine";
 import { heritageBonus } from "./heritage";
 import { hasResearch, researchMultiplier } from "./research";
 import { recordShelfMilestone } from "./reveal";
-import { nextInt } from "./rng";
+import { makeRng, nextInt } from "./rng";
 import { recordSplit } from "./splits";
 import { assertPlayableState, type FridgeState, type GameState, type Squad } from "./state";
 import { discoverStrain, strainFactor } from "./strains";
+import { bakeryFactor, bakeryJobFactor, bakeryMotherFactor } from "./bakery";
+import { TRIAL_REWARDS } from "./data";
+import { recordVictoriousFight, updateMilestones } from "./milestones";
 
 function moldAttack(shelf: number): number {
   return Math.min(VALUE_CAP, MOLD_BASE_ATTACK * MOLD_ATTACK_FACTOR ** (shelf - 1));
@@ -41,7 +44,7 @@ export function clearedShelf(fridge: Pick<FridgeState, "moldHp" | "shelf">): num
   return fridge.moldHp === 0 ? fridge.shelf : fridge.shelf - 1;
 }
 
-export function monarchIndex(fridge: FridgeState): number | null {
+export function monarchIndex(fridge: Pick<FridgeState, "shelf" | "jar">): number | null {
   if (fridge.jar !== JARS_PER_SHELF || fridge.shelf % MONARCH_SHELF_INTERVAL !== 0) return null;
   return (fridge.shelf / MONARCH_SHELF_INTERVAL - 1) % MONARCH_COUNT;
 }
@@ -81,10 +84,11 @@ export function proposedSquad(state: GameState, gear = state.fridge.gear): Squad
   const guards = state.guardTarget;
   if (guards === 0) return { guards, attack: 0, maxHp: 0, hp: 0 };
   const attack = Math.min(VALUE_CAP, guards * GUARD_BASE_ATTACK * researchMultiplier(state, "Scoring")
-    * doctrineFactor(state, "guardAttack") * doctrineFactor(state, "jobs")
-    * (1 + heritageBonus(state, "Acidity")) * strainFactor(state, "guardAttack") * GEAR_MULTIPLIER ** gear["Acid Spears"]);
+    * doctrineFactor(state, "guardAttack") * doctrineFactor(state, "jobs") * bakeryJobFactor(state)
+    * (1 + heritageBonus(state, "Acidity")) * strainFactor(state, "guardAttack") * bakeryFactor(state, "guardAttack") * GEAR_MULTIPLIER ** gear["Acid Spears"]);
   const maxHp = Math.min(VALUE_CAP, guards * GUARD_BASE_HP * researchMultiplier(state, "Lamination")
-    * guardBuildingHpMultiplier(state) * (1 + heritageBonus(state, "Crust")) * strainFactor(state, "guardHp") * GEAR_MULTIPLIER ** gear["Crust Shields"]);
+    * guardBuildingHpMultiplier(state) * (1 + heritageBonus(state, "Crust")) * strainFactor(state, "guardHp") * bakeryFactor(state, "guardHp") * GEAR_MULTIPLIER ** gear["Crust Shields"]
+    * (state.permanent.trialsWon.includes("Salt") ? TRIAL_REWARDS.guardHp : 1));
   return { guards, attack, maxHp, hp: maxHp };
 }
 
@@ -169,9 +173,21 @@ function recordStrainDrop(state: GameState, shelf: number, grudge = false): void
   if (drop) state.permanent.lastStrainDrop = { name: drop.strain.name, spores: drop.spores };
 }
 
+function recordCaptain(state: GameState, monarchIndex: number): void {
+  const { wall, bakes: batch } = state.permanent;
+  const shelf = state.fridge.shelf;
+  const displayRng = makeRng(state.rng.state ^ batch ^ shelf);
+  const keeper = STRAIN_KEEPERS[nextInt(displayRng, 0, STRAIN_KEEPERS.length - 1)]!;
+  const epithet = CAPTAIN_EPITHETS[nextInt(displayRng, 0, CAPTAIN_EPITHETS.length - 1)]!;
+  const name = `Captain ${keeper.slice(keeper.lastIndexOf(" ") + 1)} ${epithet}`;
+  wall.push({ name, shelf, batch, monarchIndex });
+  if (wall.length > WALL_LIMIT) wall.shift();
+}
+
 function clearForayJar(state: GameState): void {
   const { fridge } = state;
   const foray = fridge.foray!;
+  recordVictoriousFight(state, foray.shelf, false, false);
   payJar(state, foray.shelf, FORAY_LOOT_FACTOR);
   if (foray.jar < FORAY_JARS) {
     foray.jar += 1;
@@ -187,6 +203,8 @@ function clearForayJar(state: GameState): void {
 
 function clearJar(state: GameState, squad: Squad): void {
   const { fridge } = state;
+  const monarchBefore = monarchIndex(fridge);
+  recordVictoriousFight(state, fridge.shelf, fridge.jar === JARS_PER_SHELF, monarchBefore !== null && state.permanent.monarchGrudges[monarchBefore] === true);
   payJar(state, fridge.shelf, 1);
   fridge.losses = 0;
   fridge.lastLoss = null;
@@ -195,12 +213,14 @@ function clearJar(state: GameState, squad: Squad): void {
     const monarch = monarchIndex(fridge);
     if (monarch !== null) {
       recordStrainDrop(state, fridge.shelf, state.permanent.monarchGrudges[monarch] === true);
+      recordCaptain(state, monarch);
       state.permanent.monarchGrudges[monarch] = false;
       fridge.monarchResult = { index: monarch, outcome: "fell" };
     }
     const mother = crockMother(fridge.shelf) * researchMultiplier(state, "Oven Spring");
-    fridge.bankedMother = Math.min(VALUE_CAP, fridge.bankedMother + mother * (1 + heritageBonus(state, "Sharing")) * strainFactor(state, "mother"));
+    fridge.bankedMother = Math.min(VALUE_CAP, fridge.bankedMother + mother * (1 + heritageBonus(state, "Sharing")) * strainFactor(state, "mother") * bakeryMotherFactor(state));
     recordShelfMilestone(state, fridge.shelf);
+    updateMilestones(state, ["shelf"]);
     if (fridge.shelf === MAX_FRIDGE_SHELF) {
       fridge.squad = null;
       return;

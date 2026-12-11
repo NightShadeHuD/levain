@@ -3,6 +3,7 @@ import { BUILDINGS, VALUE_CAP, type BuildingDefinition, type BuildingName } from
 import { thriftDiscount } from "./heritage";
 import { hasResearch, researchMultiplier } from "./research";
 import { assertPlayableState, type GameState } from "./state";
+import { TRIAL_REWARDS } from "./data";
 
 export function buildingPrices(state: GameState, name: BuildingName) {
   const building = BUILDINGS[name];
@@ -13,6 +14,7 @@ export function buildingPrices(state: GameState, name: BuildingName) {
 function purchase(state: GameState, name: BuildingName, limit: number): number {
   assertPlayableState(state);
   if (!Object.hasOwn(BUILDINGS, name)) return 0;
+  if (state.activeTrial === "Rye" && (name === "Gluten Hall" || name === "Crumb Cathedral")) return 0;
   const building: BuildingDefinition = BUILDINGS[name];
   if (!hasResearch(state, building.research)) return 0;
 
@@ -28,7 +30,8 @@ function purchase(state: GameState, name: BuildingName, limit: number): number {
     state.buildings[name] += 1;
     bought += 1;
     if (building.effect.kind === "housing") {
-      state.housing = Math.min(VALUE_CAP, state.housing + building.effect.value);
+      state.housing = Math.min(VALUE_CAP, state.housing + building.effect.value
+        * (name === "Bubble" && state.permanent.trialsWon.includes("Rye") ? 1 + TRIAL_REWARDS.bubbleHousing : 1));
     }
     if (building.effect.kind === "flourCap") {
       const capacity = building.effect.value * researchMultiplier(state, "Banneton");

@@ -1,6 +1,7 @@
 import { canAfford, costOf } from "./cost";
 import { HERITAGE, HERITAGE_COST_FACTOR, RESEARCH, RESEARCH_NAMES, VALUE_CAP, type HeritageName, type ResearchName } from "./data";
 import { assertPlayableState, type GameState } from "./state";
+import { updateMilestones } from "./milestones";
 
 export function heritageUnlocked(state: GameState, name: HeritageName): boolean {
   const requirement = HERITAGE[name].requires;
@@ -23,6 +24,7 @@ export function buyHeritage(state: GameState, name: HeritageName): boolean {
   if (cost === null || !canAfford(state.permanent.mother, cost)) return false;
   state.permanent.mother -= cost;
   state.permanent.heritage[name] += 1;
+  updateMilestones(state, ["heritage"]);
   return true;
 }
 

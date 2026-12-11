@@ -7,6 +7,10 @@ import {
 } from "./data";
 import { makeRng, type Rng } from "./rng";
 import { RAISIN_RNG_SALT } from "./data";
+import { TRIAL_OPEN_SHELF, type Trial, type BakeryArrangement } from "./data";
+import { AUTOMATION_DEFAULT_BAKE_SHELF } from "./data";
+import { assertMilestones, newMilestones, type Milestones } from "./milestones";
+import { assertDailyFlour, newDailyFlour, type DailyFlour } from "./daily";
 
 export type ResourceName = typeof RESOURCE_NAMES[number];
 
@@ -37,10 +41,16 @@ export interface Loaf {
 export interface StrainBonus { kind: StrainBonusKind; percent: number }
 export interface Strain { id: number; name: string; tier: StrainTier; bonuses: StrainBonus[]; rerolls: number }
 
+export interface CaptainRecord { name: string; shelf: number; batch: number; monarchIndex: number }
+
 export interface PermanentProgress {
+  trialsWon: Trial[];
   mother: number;
   bakes: number;
   loaves: Loaf[];
+  bakeryWindow: { slot: number; loaf: Loaf }[];
+  arrangements: BakeryArrangement[];
+  breadLineKind: LoafKind | null;
   bakedDoctrines: Doctrine[];
   heritage: Record<HeritageName, number>;
   hasReturnedFromAway: boolean;
@@ -52,6 +62,7 @@ export interface PermanentProgress {
   keepsakeStrains: Strain[];
   monarchGrudges: boolean[];
   lastStrainDrop: { name: string; spores: number } | null;
+  wall: CaptainRecord[];
 }
 
 export interface RaisinTimer {
@@ -80,7 +91,14 @@ export function newMinuteProgress(seed: number): MinuteProgress {
 }
 
 export interface GameState {
+  daily: DailyFlour;
+  milestones: Milestones;
+  automation: AutomationSettings;
+  trialClass: Trial | null;
+  trialRecords: Partial<Record<Trial | "Main", { splits: MinuteProgress["splits"]; rate: number }>>;
+  activeTrial: Trial | null;
   version: number;
+  feast: { used: boolean; remainingTicks: number };
   minute: MinuteProgress;
   saveCounter: number;
   lastSeenMs: number;
@@ -114,6 +132,19 @@ export function emptyJobs(): GameState["jobs"] {
   return { miller: 0, ponderer: 0, enzymer: 0, fermenter: 0, sourer: 0 };
 }
 
+export interface AutomationSettings {
+  ratioKeeper: boolean;
+  ratios: Record<WorkerJob, number>;
+  buildersHand: boolean;
+  steward: boolean;
+  bakersTimer: boolean;
+  bakeShelf: number;
+}
+
+export function newAutomation(): AutomationSettings {
+  return { ratioKeeper: false, ratios: emptyJobs(), buildersHand: false, steward: false, bakersTimer: false, bakeShelf: AUTOMATION_DEFAULT_BAKE_SHELF };
+}
+
 export function emptyBuildings(): GameState["buildings"] {
   return Object.fromEntries(BUILDING_NAMES.map(name => [name, 0])) as GameState["buildings"];
 }
@@ -139,15 +170,23 @@ export function emptyHeritage(): PermanentProgress["heritage"] {
 }
 
 export function newPermanentProgress(): PermanentProgress {
-  return { mother: 0, bakes: 0, loaves: [], bakedDoctrines: [], heritage: emptyHeritage(),
+  return { trialsWon: [], mother: 0, bakes: 0, loaves: [], bakeryWindow: [], arrangements: [], breadLineKind: null, bakedDoctrines: [], heritage: emptyHeritage(),
     hasReturnedFromAway: false, discoveredStrain: false, nextStrainId: 1, spores: 0,
-    strainShelf: [], activeStrains: [], keepsakeStrains: [], monarchGrudges: Array<boolean>(MONARCH_COUNT).fill(false), lastStrainDrop: null };
+    strainShelf: [], activeStrains: [], keepsakeStrains: [], monarchGrudges: Array<boolean>(MONARCH_COUNT).fill(false), lastStrainDrop: null,
+    wall: [] };
 }
 
 export function newGame(seed: number): GameState {
   if (!Number.isSafeInteger(seed)) throw new RangeError("Seed must be a safe integer");
   return {
     version: SAVE_VERSION,
+    daily: newDailyFlour(),
+    milestones: newMilestones(),
+    automation: newAutomation(),
+    activeTrial: null,
+    trialClass: null,
+    trialRecords: {},
+    feast: { used: false, remainingTicks: 0 },
     minute: newMinuteProgress(seed),
     saveCounter: 0,
     lastSeenMs: 0,
@@ -227,6 +266,13 @@ function assertFridge(state: GameState): void {
 }
 
 export function assertPlayableState(state: GameState): void {
+  assertDailyFlour(state.daily);
+  assertMilestones(state.milestones);
+  if (state.activeTrial !== null && !Object.hasOwn(TRIAL_OPEN_SHELF, state.activeTrial)) throw new RangeError("Unknown active Trial");
+  if (state.trialClass !== null && !Object.hasOwn(TRIAL_OPEN_SHELF, state.trialClass)) throw new RangeError("Unknown Trial class");
+  if (state.activeTrial !== null && state.activeTrial !== state.trialClass) throw new RangeError("Active Trial differs from batch class");
+  if (!Array.isArray(state.permanent.trialsWon) || new Set(state.permanent.trialsWon).size !== state.permanent.trialsWon.length
+      || state.permanent.trialsWon.some(trial => !Object.hasOwn(TRIAL_OPEN_SHELF, trial))) throw new RangeError("Invalid Trials won");
   for (const name of RESOURCE_NAMES) assertAmount(state.resources[name], `resources.${name}`);
   assertAmount(state.cells, "cells");
   assertAmount(state.housing, "housing");

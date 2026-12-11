@@ -1,7 +1,9 @@
 import { expect, test } from "vitest";
 import { bake, quoteBake } from "../src/core/bake";
+import { mayStartFeast, startFeast } from "../src/core/culture";
 import { deserialise, serialise } from "../src/core/save";
 import { newGame } from "../src/core/state";
+import { observeDailyFlour, claimDailyFlour } from "../src/core/daily";
 
 function ready() {
   const state = newGame(19);
@@ -11,6 +13,32 @@ function ready() {
   state.revealed.push("Fridge", "Bake");
   return state;
 }
+
+test("bake: preserves pending and activated daily flour", () => {
+  const state = ready();
+  observeDailyFlour(state, 10);
+  const next = bake(state)!.next;
+  expect(next.daily).toEqual(state.daily);
+  expect(next.daily).not.toBe(state.daily);
+  observeDailyFlour(state, 11);
+  claimDailyFlour(state, 11);
+  const activeNext = bake(state)!.next;
+  expect(activeNext.daily).toEqual({ highestDay: 11, pendingDay: null, activatedDay: 11, activatedKind: 10 });
+});
+
+test("bake: resets an active Feast and a new batch can earn its own", () => {
+  const state = ready();
+  state.bestShelf = 20;
+  state.fridge.shelf = 21;
+  expect(startFeast(state)).toBe(true);
+  const next = bake(state)!.next;
+  expect(state.feast).toEqual({ used: true, remainingTicks: 600 });
+  expect(next.feast).toEqual({ used: false, remainingTicks: 0 });
+  expect(mayStartFeast(next)).toBe(false);
+  next.fridge.shelf = 21;
+  expect(startFeast(next)).toBe(true);
+  expect(next.feast).toEqual({ used: true, remainingTicks: 600 });
+});
 
 test("bake: needs shelf 10 cleared", () => {
   const state = ready();
@@ -68,7 +96,13 @@ test("bake: keeps the permanent and resets the rest", () => {
   expect(loaf).toEqual({ id: 3, kind: "Boule", size: 10, motherClaimed: 33 });
   expect(next).toEqual({
     ...newGame(778), saveCounter: 12, lastSeenMs: 60_000, feedTimes: [59_999], bestShelf: 20,
+    milestones: {
+      counts: { feeds: 0, wins: 0, noWarm: 0, fastBake: 0, stiffWin: 0, grudgeWin: 0 },
+      shots: ["first-bake", "first-mother"],
+      pages: ["first-shelf", "the-fifth", "the-tenth", "the-twentieth", "first-ponderer", "first-oven", "mother"],
+    },
     minute: { ...before.minute, splits: {}, bestSplits: {}, highRate: 0, highRateTick: 0, bestRate: 1.98 },
+    trialRecords: { Main: { splits: {}, rate: 1.98 } },
     revealed: ["Jar", "Settings", "Trials", "Strains", "Chronicle", "Crumb Shots", "Heritage", "Bakery"],
     permanent: { ...before.permanent, mother: 124, bakes: 3, loaves: [before.permanent.loaves[0], loaf], bakedDoctrines: ["The Acid Creed", "Glass Philosophy"] },
   });

@@ -6,9 +6,15 @@ import { assertPlayableState, type GameState } from "./state";
 import { hasResearch } from "./research";
 import { recordFlour } from "./reveal";
 import { strainFactor } from "./strains";
+import { bakeryFactor } from "./bakery";
+import { TRIAL_RULES } from "./data";
+import { crumbShotFactor, recordSuccessfulFeed } from "./milestones";
+import { dailyFactor } from "./daily";
+import { UTC_DAY_MS } from "./data";
 
 export function feed(state: GameState, nowMilliseconds: number): boolean {
   assertPlayableState(state);
+  if (state.activeTrial === "Neglect") return false;
   const last = state.feedTimes.at(-1) ?? 0;
   if (!Number.isSafeInteger(nowMilliseconds) || nowMilliseconds < last) {
     throw new RangeError("Feed requires a monotonic real timestamp in whole milliseconds");
@@ -19,7 +25,8 @@ export function feed(state: GameState, nowMilliseconds: number): boolean {
 
   const added = hasResearch(state, AUTOLYSE_RESEARCH) ? FEED_FLOUR * AUTOLYSE_MULTIPLIER : FEED_FLOUR;
   const flour = Math.min(state.flourCap, state.resources.flour + added * doctrineFactor(state, "feed")
-    * doctrineFactor(state, "flour") * (1 + heritageBonus(state, "Appetite")) * strainFactor(state, "flour"));
+    * doctrineFactor(state, "flour") * (1 + heritageBonus(state, "Appetite")) * strainFactor(state, "flour") * bakeryFactor(state, "flour")
+    * crumbShotFactor(state) * dailyFactor(state, "flour", Math.floor(nowMilliseconds / UTC_DAY_MS) === state.daily.activatedDay) * (state.activeTrial === "Whole Grain" ? TRIAL_RULES.wholeFlour : 1));
   if (flour === state.resources.flour) return false;
 
   if (recent.length === 0) state.devotionBursts += 1;
@@ -28,6 +35,7 @@ export function feed(state: GameState, nowMilliseconds: number): boolean {
   state.resources.flour = flour;
   recordFlour(state, flour);
   state.tallies.devotion = Math.min(VALUE_CAP, state.tallies.devotion + 1);
+  recordSuccessfulFeed(state);
   return true;
 }
 

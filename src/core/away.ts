@@ -8,6 +8,7 @@ import { researchMultiplier } from "./research";
 import { recordMotherRate } from "./splits";
 import type { GameState, ResourceName } from "./state";
 import { step } from "./step";
+import { bakeryFlavorFactor } from "./bakery";
 
 export interface AwaySummary {
   countedSeconds: number;
@@ -50,7 +51,7 @@ export function observeTime(state: GameState, nowMs: number, coldPatience = stat
     const gain = state.resources[resource] - startingResources[resource];
     if (gain > 0) resourceGains[resource] = gain;
   }
-  const flavor = countedSeconds / SECONDS_PER_MINUTE * researchMultiplier(state, "Cold Proof");
+  const flavor = countedSeconds / SECONDS_PER_MINUTE * researchMultiplier(state, "Cold Proof") * bakeryFlavorFactor(state);
   state.flavor = Math.min(VALUE_CAP, startingFlavor + flavor);
   const quote = quoteBake(state);
   if (quote) recordMotherRate(state, quote.motherClaimed);

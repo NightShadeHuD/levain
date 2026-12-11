@@ -79,6 +79,7 @@ test("doctrine: the Hand multiplies Feed and flour while murmurs fall", () => {
   expect(assign(state, "miller", 2)).toBe(true);
   expect(assign(state, "ponderer", 2)).toBe(true);
   step(state, 0.1);
+  expect(state.milestones.shots).toEqual([]);
   expect(state.resources.flour).toBeCloseTo(60.096, 12);
   expect(state.resources.murmurs).toBeCloseTo(0.015, 12);
 });

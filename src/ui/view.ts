@@ -1,13 +1,14 @@
 import { discard, feed, setHydration } from "../core/actions";
 import { awayCapSeconds, observeTime, type AwaySummary } from "../core/away";
 import { bake, quoteBake } from "../core/bake";
+import { bakerySlotLimit, loafBonuses, moveLoaf, sellLoaf } from "../core/bakery";
 import { nextGoal } from "../core/goal";
 import { buildingPrices, buy, buyMax } from "../core/buildings";
 import { canAfford } from "../core/cost";
 import {
-  BAKE_ELIGIBLE_SHELF, BUILDINGS, BUILDING_NAMES, DISCARD_PERCENTS, DOCTRINE_PREVIEW_TICK, GEAR_NAMES, HERITAGE, HERITAGE_NAMES, HYDRATION_SCALE, JOB_REQUIREMENTS, MAX_HYDRATION, MIN_HYDRATION,
+  BAKE_ELIGIBLE_SHELF, BAKERY_SIDE, BAKERY_RACK_LIMIT, BAKERY_ARRANGEMENTS, BUILDINGS, BUILDING_NAMES, DISCARD_PERCENTS, DOCTRINE_PREVIEW_TICK, GEAR_NAMES, HERITAGE, HERITAGE_NAMES, HYDRATION_SCALE, JOB_REQUIREMENTS, LOAF_KINDS, MAX_HYDRATION, MIN_HYDRATION,
   FORAY_JARS, FORAY_RESEARCH, MONARCH_NAMES, MORALE_STRENGTH_FACTOR, PERCENT_SCALE, RESEARCH, RESEARCH_NAMES, RESOURCE_NAMES, SAVE_MAX_BYTES, SECONDS_PER_MINUTE,
-  MICROS_PER_SECOND, STARTING_CELLS, STEP_MICROS, STEP_SECONDS, VALUE_CAP, WORKER_JOBS, type HeritageName, type Job, type ResearchName, type Tab,
+  MICROS_PER_SECOND, STARTING_CELLS, STEP_MICROS, STEP_SECONDS, VALUE_CAP, WORKER_JOBS, TRIAL_NAMES, TRIAL_OPEN_SHELF, TRIAL_TARGET_SHELF, NEGLECT_MEMORY, type HeritageName, type Job, type ResearchName, type Tab, type Trial,
 } from "../core/data";
 import { projectedDoctrine } from "../core/doctrine";
 import { formatAmount, formatCost, type NumberStyle } from "../core/format";
@@ -21,13 +22,33 @@ import { isShown, unlockedTrials, visibleTabs } from "../core/reveal";
 import { exportText, importText, serialise } from "../core/save";
 import type { GameState, ResourceName } from "../core/state";
 import { bakeAdvisor, latestSplit } from "../core/splits";
+import { mayStartFeast, startFeast } from "../core/culture";
+import { abandonTrial, canStartTrial } from "../core/trials";
+import { helpersUnlocked, setAutomationEnabled, setBakeShelf, setJobRatio, type AutomationHelper } from "../core/automation";
 import { step } from "../core/step";
+import { chroniclePageCount, latestEarnedShot } from "../core/milestones";
+import { claimDailyFlour, dailyKind, observeDailyFlour } from "../core/daily";
+import { AWAY_GAP_SECONDS, DAILY_FLOUR, UTC_DAY_MS, MILLISECONDS_PER_SECOND } from "../core/data";
+import { bakeryDailyFactor } from "../core/bakery";
 import type { Access } from "./progress";
-import { fridgeEncounter, JAR_HEIGHT, JAR_WIDTH, jarTimeline, makeJarPainter } from "./scene";
-import { appearanceLabels, buildingBenefits, heritageEffectLabels, jobDescriptions, jobLabels, researchBenefits,
-  resourceLabels, resourceSources, tabLabels, text } from "./text";
+import { fridgeEncounter, JAR_HEIGHT, JAR_WIDTH, jarTimeline, makeJarPainter, paintedCells } from "./scene";
+import { appearanceLabels, buildingBenefits, cellThoughtLines, heritageEffectLabels, jobDescriptions, jobLabels, researchBenefits,
+  resourceLabels, resourceSources, tabLabels, text, crumbShotText, chroniclePageText } from "./text";
 
 export type Appearance = keyof typeof appearanceLabels;
+
+function pickCellThought(state: GameState, cellId: number, job: string, pages: number) {
+  let value = (state.rng.state ^ Math.imul(cellId + 1, 0x9e3779b1) ^ Math.imul(state.permanent.bakes + 1, 0x85ebca6b)
+    ^ Math.imul(state.doctrine ? state.doctrine.length : 0, 0xc2b2ae35)) >>> 0;
+  value ^= value >>> 16;
+  value = Math.imul(value, 0x7feb352d);
+  value ^= value >>> 15;
+  const lines = cellThoughtLines(job, pages);
+  const line = lines[(value >>> 0) % lines.length]!;
+  const doctrine = state.doctrine ?? "Undecided";
+  const names = ["Mirela", "Tovin", "Ada", "Soren", "Bea", "Lin"];
+  return { name: names[(value >>> 8) % names.length]!, line: `${line} (${doctrine}, batch ${state.permanent.bakes + 1})` };
+}
 
 interface GameOptions {
   state: GameState;
@@ -73,8 +94,12 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
   let panelKey = "";
   let tabsKey = "";
   let sceneKey = "";
+  let selectedCell: { id: number; job: string } | null = null;
+  let paintedHitCells: { id: number; job: string; x: number; y: number }[] = [];
+  let selectPaintedCell: (event: MouseEvent) => void = () => {};
   let updatePanel: (() => void)[] = [];
   let access: Access = options.manageProgress ? "starting" : "writer";
+  let autoBakeFailedBatch: number | null = null;
   const canPlay = () => access === "writer" || access === "manual";
 
   root.classList.add("game");
@@ -127,6 +152,18 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
   const status = element("p", undefined, "status");
   status.setAttribute("role", "status");
   const warning = element("p", undefined, "status");
+  const award = element("div", undefined, "shot-award");
+  const awardMessage = element("p");
+  awardMessage.setAttribute("role", "status");
+  const awardLink = element("a", text.viewShot);
+  awardLink.href = "#earned-crumb-shots";
+  awardLink.addEventListener("click", event => {
+    event.preventDefault();
+    selected = "Crumb Shots";
+    render();
+    panel.querySelector<HTMLElement>("#earned-crumb-shots")?.focus();
+  });
+  award.append(awardMessage, awardLink);
   warning.setAttribute("role", "status");
   warning.setAttribute("aria-label", text.save);
   const accessNotice = element("p", undefined, "access-notice");
@@ -135,7 +172,7 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
   takeOver.type = "button";
   takeOver.addEventListener("click", () => act(async () => await options.takeOver?.() ? text.activeHere : text.unavailableWriter));
   accessNotice.append(accessText, takeOver);
-  controls.append(accessNotice, tabs, panel, status, warning);
+  controls.append(accessNotice, tabs, panel, status, award, warning);
   layout.append(scene, controls);
   root.replaceChildren(heading, layout);
 
@@ -273,7 +310,71 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
       if (!state.minute.raisin.pending) feedButton.focus();
     });
     const firstFeed = element("p", text.firstFeed, "starter-line");
+    const dailyStatus = element("p", undefined, "detail");
+    const dailyUse = button(text.dailyUse, () => {
+      if (options.sceneMode?.().hidden) return text.readOnly;
+      const day = Math.floor(options.now() / UTC_DAY_MS);
+      observeDailyFlour(state, day);
+      return claimDailyFlour(state, day) ? text.dailyApplied : dailyStatus.textContent ?? "";
+    });
+    watch(() => {
+      const daily = state.daily;
+      const active = daily.activatedDay !== null && daily.activatedDay === daily.highestDay;
+      const kind = daily.pendingDay !== null ? dailyKind(daily.pendingDay) : active ? daily.activatedKind : null;
+      dailyStatus.hidden = daily.highestDay === null;
+      if (kind !== null) {
+        const flour = DAILY_FLOUR[kind]!;
+        const effect = text.dailyEffect(Object.entries(flour.bonuses).map(([stat, percent]) => [stat, percent * bakeryDailyFactor(state)]));
+        dailyStatus.textContent = daily.pendingDay !== null ? text.dailyPending(flour.name, effect) : text.dailyActive(flour.name, effect);
+      } else dailyStatus.textContent = text.dailyUsed;
+      dailyUse.hidden = daily.pendingDay === null;
+      dailyUse.disabled = !canPlay() || !!options.sceneMode?.().hidden || daily.activatedDay === daily.highestDay;
+      dailyUse.title = dailyStatus.textContent ?? "";
+    });
     const beliefs = element("p", undefined, "detail");
+    const feastStatus = element("p", undefined, "detail feast-status");
+    const feastButton = button(text.feast, () => startFeast(state) ? text.feastReady : text.feastUnavailable, true);
+    const thought = element("p", undefined, "cell-thought");
+    thought.setAttribute("aria-live", "polite");
+    const hearCell = button(text.cellThoughtAction("cell"), () => {
+      selectedCell ??= paintedCells(state, 0, false)[0] ?? null;
+      if (!selectedCell) return text.cellThoughtHint;
+      const entry = pickCellThought(state, selectedCell.id, selectedCell.job, chroniclePageCount(state));
+      thought.textContent = text.cellThought(entry.name, entry.line);
+      return thought.textContent;
+    });
+    const thoughtHint = element("p", text.cellThoughtHint, "detail");
+    watch(() => {
+      feastButton.hidden = !mayStartFeast(state) && !state.feast.used && state.feast.remainingTicks === 0
+        && state.fridge.shelf < 20;
+      feastButton.disabled = !canPlay() || !mayStartFeast(state);
+      feastStatus.hidden = !state.feast.used;
+      feastStatus.textContent = state.feast.remainingTicks > 0
+        ? text.feastActive(Math.ceil(state.feast.remainingTicks * STEP_SECONDS)) : text.feastUsed;
+      if (state.feast.remainingTicks === 0 && !state.feast.used) {
+        feastStatus.hidden = state.fridge.shelf < 20;
+        feastStatus.textContent = text.feastUnavailable;
+      }
+      hearCell.disabled = !canPlay();
+      hearCell.textContent = selectedCell ? text.cellThoughtAction(jobLabels[selectedCell.job as Job] ?? selectedCell.job) : text.cellThoughtAction("cell");
+    });
+    const selectCell = (cell: { id: number; job: string } | null) => {
+      if (!cell || !canPlay()) return;
+      selectedCell = cell;
+      const entry = pickCellThought(state, cell.id, cell.job, chroniclePageCount(state));
+      thought.textContent = text.cellThought(entry.name, entry.line);
+      hearCell.textContent = text.cellThoughtAction(jobLabels[cell.job as Job] ?? cell.job);
+      hearCell.focus();
+    };
+    selectPaintedCell = event => {
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const x = ((event as MouseEvent).clientX - rect.left) / rect.width * JAR_WIDTH;
+      const y = ((event as MouseEvent).clientY - rect.top) / rect.height * JAR_HEIGHT;
+      if (x === 0 && y === 0) return;
+      if (options.sceneMode?.().hidden || timeline?.isRising()) return;
+      selectCell(paintedHitCells.find(cell => Math.abs(x - cell.x) <= 3 && Math.abs(y - cell.y) <= 3) ?? null);
+    };
     watch(() => {
       const target = nextGoal(state);
       goal.hidden = target === null;
@@ -296,8 +397,11 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
       beliefs.textContent = beliefs.hidden ? "" : state.doctrine
         ? text.doctrineSettled(state.doctrine) : text.doctrinePreview(projectedDoctrine(state));
     });
-    panel.append(stats, feedButton, goal, raisinWaiting, raisinClaim, firstFeed, beliefs);
+    panel.append(stats, feedButton, dailyStatus, dailyUse, feastStatus, feastButton, goal, raisinWaiting, raisinClaim, firstFeed, beliefs,
+      thought, hearCell, thoughtHint);
   }
+
+  canvas.addEventListener("click", event => selectPaintedCell(event));
 
   function assignmentRow(job: Job) {
     const row = element("div", undefined, "item");
@@ -445,6 +549,63 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
       if (latestReturn) showReturn(latestReturn);
       render();
     }));
+    const automation = element("fieldset", undefined, "automation-settings");
+    automation.append(element("legend", text.automation));
+    const helperNames: Record<AutomationHelper, string> = { ratioKeeper: text.ratioKeeper, buildersHand: text.buildersHand, steward: text.steward, bakersTimer: text.bakersTimer };
+    const toggles = new Map<AutomationHelper, HTMLInputElement>();
+    for (const helper of Object.keys(helperNames) as AutomationHelper[]) {
+      const label = element("label", helperNames[helper], "setting");
+      const input = element("input");
+      input.type = "checkbox";
+      input.addEventListener("change", () => {
+        if (!canPlay() || !setAutomationEnabled(state, helper, input.checked)) input.checked = state.automation[helper];
+      });
+      label.append(input);
+      toggles.set(helper, input);
+      automation.append(label);
+    }
+    const helperStatus = element("p", undefined, "detail");
+    watch(() => {
+      const unlocked = helpersUnlocked(state);
+      for (const helper of Object.keys(helperNames) as AutomationHelper[]) {
+        const input = toggles.get(helper)!;
+        input.checked = state.automation[helper];
+        input.disabled = !canPlay() || !unlocked[helper];
+      }
+      bakeShelf.value = String(state.automation.bakeShelf);
+      helperStatus.textContent = ["ratioKeeper", "buildersHand", "steward", "bakersTimer"].map(helper =>
+        unlocked[helper as AutomationHelper] ? "" : text.helperLocked(helperNames[helper as AutomationHelper])).filter(Boolean).join(" ");
+      ratios.hidden = !unlocked.ratioKeeper;
+      timer.hidden = !unlocked.bakersTimer;
+      for (const input of ratioInputs.values()) input.disabled = !canPlay() || !unlocked.ratioKeeper;
+      bakeShelf.disabled = !canPlay() || !unlocked.bakersTimer;
+    });
+    const ratios = element("fieldset");
+    ratios.append(element("legend", text.jobRatios));
+    const ratioInputs = new Map<typeof WORKER_JOBS[number], HTMLInputElement>();
+    for (const job of WORKER_JOBS) {
+      const label = element("label", jobLabels[job], "setting");
+      const input = element("input");
+      input.type = "number"; input.min = "0"; input.max = "1000000"; input.step = "1"; input.inputMode = "numeric";
+      input.setAttribute("aria-label", text.jobRatio(jobLabels[job]));
+      input.addEventListener("change", () => {
+        const value = input.valueAsNumber;
+        if (!canPlay() || !setJobRatio(state, job, value)) input.value = String(state.automation.ratios[job]);
+      });
+      label.append(input); ratioInputs.set(job, input); ratios.append(label);
+      watch(() => { input.value = String(state.automation.ratios[job]); });
+    }
+    const timer = element("label", text.bakeAtShelf, "setting");
+    const bakeShelf = element("input");
+    bakeShelf.type = "number"; bakeShelf.min = String(BAKE_ELIGIBLE_SHELF); bakeShelf.max = "2000"; bakeShelf.step = "1";
+    bakeShelf.setAttribute("aria-label", text.bakeAtShelf);
+    bakeShelf.addEventListener("change", () => {
+      if (!canPlay() || !setBakeShelf(state, bakeShelf.valueAsNumber)) bakeShelf.value = String(state.automation.bakeShelf);
+    });
+    timer.append(bakeShelf);
+    watch(() => { bakeShelf.value = String(state.automation.bakeShelf); });
+    automation.append(helperStatus, ratios, timer);
+    panel.append(automation);
     const saveField = element("label", text.save, "setting");
     const saveText = element("textarea");
     saveText.rows = 5;
@@ -650,6 +811,20 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
     advisorReading.setAttribute("aria-describedby", advisorExact.id);
     advisor.append(advisorReading, advisorExact);
     const memory = new Set<ResearchName>();
+    const trialChoice = element("select");
+    trialChoice.setAttribute("aria-label", text.bakeTrialChoice);
+    const normalOption = element("option", text.normalBatch) as HTMLOptionElement;
+    normalOption.value = "";
+    trialChoice.append(normalOption);
+    for (const trial of unlockedTrials(state)) {
+      const option = element("option", trial === "Neglect" ? text.neglectOption : trial) as HTMLOptionElement;
+      option.value = trial;
+      trialChoice.append(option);
+    }
+    trialChoice.addEventListener("change", render);
+    const trialDetails = element("p", undefined, "detail");
+    const trialField = element("label", text.bakeTrialChoice, "setting");
+    trialField.append(trialChoice);
     const memoryChoices = element("fieldset", undefined, "memory-choices");
     const memoryCount = element("p", undefined, "detail");
     memoryChoices.append(element("legend", text.keepResearch), memoryCount);
@@ -695,7 +870,8 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
     }, true);
     const confirm = button(text.confirmBake, () => {
       if (!reviewing) return "";
-      const baked = bake(state, [...memory]);
+      const chosen = trialChoice.value as Trial | "";
+      const baked = chosen ? bake(state, [...memory], chosen) : bake(state, [...memory]);
       if (!baked) return text.bakeUnavailable;
       if (options.commitBake && !options.commitBake(baked.next)) return text.bakeSaveFailed;
       if (!options.commitBake) state = baked.next;
@@ -736,8 +912,16 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
       advisorReading.title = advisorExact.textContent;
       const limit = heritageBonus(state, "Memory");
       memoryChoices.hidden = limit === 0 || state.research.length === 0;
+      const kept = retainedResearch(state, [...memory]) ?? [];
+      for (const option of Array.from(trialChoice.options)) {
+        if (option.value) option.disabled = !canStartTrial(state, option.value as Trial, kept);
+      }
+      confirm.disabled = trialChoice.value !== "" && trialChoice.selectedOptions[0]?.disabled === true;
+      trialField.hidden = unlockedTrials(state).length === 0;
+      const selectedTrial = trialChoice.value as Trial | "";
+      trialDetails.textContent = selectedTrial ? text.trialBrief(selectedTrial, TRIAL_TARGET_SHELF[selectedTrial], selectedTrial === "Neglect" ? NEGLECT_MEMORY.join(", ") : "") : "";
       memoryCount.textContent = text.memoryCount(memory.size, limit);
-      if (!actions.isConnected) panel.append(quote, advisor, memoryChoices, actions);
+      if (!actions.isConnected) panel.append(quote, advisor, trialField, trialDetails, memoryChoices, actions);
       review.hidden = reviewing;
       confirm.hidden = cancel.hidden = !reviewing;
     });
@@ -790,34 +974,142 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
   function bakeryPanel() {
     const rack = element("p");
     const latest = element("p");
+    const rackList = element("div", undefined, "bakery-rack");
+    const windowGrid = element("div", undefined, "bakery-window");
+    windowGrid.setAttribute("role", "group");
+    windowGrid.setAttribute("aria-label", "Bakery window, six by six");
+    const arrangementHeading = element("h3", text.bakeryArrangements);
+    const arrangementList = element("ul");
+    const bonusList = element("ul");
+    const message = element("p", undefined, "detail");
+    let selectedId: number | null = null;
     watch(() => {
       const loaves = state.permanent.loaves;
       rack.textContent = text.rackCount(amount(loaves.length));
       const loaf = loaves.at(-1);
       latest.textContent = loaf ? text.latestLoaf(loaf.kind, amount(loaf.size)) : "";
+      const cards = [...loaves, ...state.permanent.bakeryWindow.map(entry => entry.loaf)];
+      if (!cards.some(item => item.id === selectedId)) selectedId = null;
+      rackList.replaceChildren(...loaves.map(item => {
+        const control = element("button", text.bakerySelect(item.id, item.kind, amount(item.size)));
+        control.setAttribute("aria-pressed", String(selectedId === item.id));
+        control.addEventListener("click", () => { selectedId = item.id; render(); });
+        return control;
+      }));
+      const limit = bakerySlotLimit(state);
+      const placed = new Map(state.permanent.bakeryWindow.map(entry => [entry.slot, entry.loaf]));
+      windowGrid.replaceChildren(...Array.from({ length: BAKERY_SIDE ** 2 }, (_, slot) => {
+        const item = placed.get(slot);
+        const label = item ? text.bakerySlot(slot + 1, `${item.kind}, size ${amount(item.size)}`) : text.bakeryEmpty(slot + 1);
+        const control = element("button", label);
+        control.disabled = !item && (slot >= limit || selectedId === null);
+        control.title = slot >= limit ? text.bakeryLocked : item ? `${item.kind}, size ${item.size}` : "Place selected loaf here";
+        control.addEventListener("click", () => {
+          if (item) selectedId = item.id;
+          else if (selectedId !== null) {
+            if (!moveLoaf(state, selectedId, slot)) message.textContent = text.bakeryLocked;
+            else message.textContent = text.bakeryMoved;
+          }
+          render();
+        });
+        return control;
+      }));
+      arrangementList.replaceChildren(...BAKERY_ARRANGEMENTS.map(name => element("li", `${name}${state.permanent.arrangements.includes(name) ? " · completed" : " · not yet completed"}`)));
+      bonusList.replaceChildren(...loafBonuses(state).map(item => element("li", text.bakeryBonus(item.kind, String(item.percent)))));
+      message.textContent = selectedId !== null && loaves.some(item => item.id === selectedId) && loaves.length >= BAKERY_RACK_LIMIT ? text.bakeryCap : message.textContent;
     });
-    panel.append(rack, latest);
+    const move = button(text.bakeryPlace, () => {
+      if (selectedId === null) return text.panelUnavailable;
+      const empty = Array.from(windowGrid.querySelectorAll("button")).findIndex((control, slot) => slot < bakerySlotLimit(state) && !state.permanent.bakeryWindow.some(entry => entry.slot === slot));
+      if (empty < 0 || !moveLoaf(state, selectedId, empty)) return text.bakeryLocked;
+      selectedId = null;
+      return text.bakeryMoved;
+    });
+    const back = button(text.bakeryReturn, () => {
+      if (selectedId === null || !moveLoaf(state, selectedId, null)) return text.bakeryCap;
+      selectedId = null;
+      return text.bakeryReturned;
+    });
+    const sale = element("p", "Choose a loaf to sell", "detail");
+    const confirmSale = button("Confirm sale", () => {
+      if (selectedId === null) return text.panelUnavailable;
+      const sold = sellLoaf(state, selectedId);
+      if (!sold) return text.panelUnavailable;
+      selectedId = null;
+      return text.bakerySold(amount(sold.refund));
+    });
+    watch(() => {
+      const selectedLoaf = [...state.permanent.loaves, ...state.permanent.bakeryWindow.map(entry => entry.loaf)].find(item => item.id === selectedId);
+      sale.textContent = selectedLoaf ? text.bakerySell(selectedLoaf.kind, detailedAmount(selectedLoaf.size), detailedAmount(selectedLoaf.motherClaimed * 0.1)) : "Choose a loaf to sell";
+      confirmSale.hidden = selectedLoaf === undefined;
+      move.disabled = selectedLoaf === undefined || state.permanent.bakeryWindow.some(entry => entry.loaf.id === selectedId);
+      back.disabled = selectedLoaf === undefined || !state.permanent.bakeryWindow.some(entry => entry.loaf.id === selectedId) || state.permanent.loaves.length >= BAKERY_RACK_LIMIT;
+    });
+    panel.append(rack, latest, rackList, move, back, sale, confirmSale, windowGrid, arrangementHeading, arrangementList, element("h3", "Window bonuses"), bonusList, message);
   }
 
   function trialsPanel() {
     const available = element("p");
-    watch(() => { available.textContent = text.availableTrials(unlockedTrials(state).join(", ")); });
-    panel.append(available);
+    const current = element("p");
+    const catalog = element("ul");
+    for (const trial of TRIAL_NAMES) catalog.append(element("li", `${trial}: opens at best shelf ${TRIAL_OPEN_SHELF[trial]}; target shelf ${TRIAL_TARGET_SHELF[trial]}.`));
+    const wins = element("p");
+    let confirming = false;
+    const abandon = button(text.abandonTrial, () => {
+      if (!confirming) { confirming = true; render(); return text.confirmAbandonTrial; }
+      abandonTrial(state);
+      confirming = false;
+      render();
+      return text.trialAbandoned;
+    });
+    const cancel = button(text.cancelAbandonTrial, () => { confirming = false; render(); return ""; }, false, false);
+    watch(() => {
+      available.textContent = text.availableTrials(unlockedTrials(state).join(", "));
+      current.textContent = state.activeTrial ? text.trialProgress(state.activeTrial, TRIAL_TARGET_SHELF[state.activeTrial], state.fridge.shelf - 1) : text.noActiveTrial;
+      wins.textContent = text.trialWins(state.permanent.trialsWon.join(", ") || "None yet");
+      abandon.hidden = state.activeTrial === null;
+      abandon.textContent = confirming ? text.confirmAbandonTrial : text.abandonTrial;
+      cancel.hidden = !confirming;
+    });
+    panel.append(available, catalog, wins, current, abandon, cancel);
+  }
+
+  function shotsPanel() {
+    const heading = element("h3", text.crumbShots);
+    heading.id = "earned-crumb-shots";
+    heading.tabIndex = -1;
+    const shots = element("ul", undefined, "earned-shots");
+    watch(() => shots.replaceChildren(...state.milestones.shots.map(id => {
+      const [title, description] = crumbShotText[id];
+      return element("li", `${title}: ${description}`);
+    })));
+    panel.append(heading, element("p", text.shotBonus), shots);
   }
 
   function chroniclePanel() {
     const beliefs = element("p");
+    const wallHeading = element("h3", text.wallTitle);
+    const wall = element("ol", undefined, "wall-records");
+    const pages = element("ol", undefined, "chronicle-pages");
+    const pageCount = element("p");
     watch(() => {
       beliefs.hidden = state.doctrine === null;
       beliefs.textContent = state.doctrine ? text.doctrineSettled(state.doctrine) : "";
+      pages.replaceChildren(...state.milestones.pages.map(id => element("li", chroniclePageText[id])));
+      pageCount.textContent = text.pageCount(chroniclePageCount(state));
+      wall.replaceChildren(...state.permanent.wall.slice().reverse().map(record => {
+        const monarch = MONARCH_NAMES[record.monarchIndex] ?? text.moldKinds.Monarch;
+        return element("li", text.wallRecord(record.name, record.shelf, record.batch + 1, monarch));
+      }));
     });
-    panel.append(element("p", text.chronicle), beliefs);
+    panel.append(element("p", text.chronicle), beliefs, wallHeading, wall,
+      element("h3", text.chroniclePages), pageCount, pages);
   }
 
   const panels: Partial<Record<Tab, () => void>> = {
     Jar: jarPanel, Work: workPanel, Build: buildPanel, Murmurs: murmursPanel,
     Fridge: fridgePanel, Bake: bakePanel, Heritage: heritagePanel, Trials: trialsPanel, Bakery: bakeryPanel,
-    Chronicle: chroniclePanel, Settings: settingsPanel,
+    Chronicle: chroniclePanel, "Crumb Shots": shotsPanel, Settings: settingsPanel,
   };
 
   function renderTabs(open: Tab[]) {
@@ -872,11 +1164,19 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
     const mode = options.sceneMode?.() ?? { hidden: false, reduced: true };
     const wasRising = timeline?.isRising();
     const result = timeline?.frame(state, time, mode.hidden, mode.reduced, selected === "Fridge" ? fridgeEncounter(state) : null);
+    if (result && selected === "Jar" && !mode.hidden && !timeline?.isRising()) {
+      paintedHitCells = paintedCells(state, time, !mode.reduced).slice(0, result.cells);
+    } else if (mode.hidden || timeline?.isRising() || selected !== "Jar") {
+      paintedHitCells = [];
+    }
     if (wasRising !== timeline?.isRising()) updateSceneControls();
     return result;
   }
 
   function render() {
+    const latestShot = latestEarnedShot(state);
+    award.hidden = latestShot === null;
+    awardMessage.textContent = latestShot ? text.shotAward(crumbShotText[latestShot][0]) : "";
     root.dataset.access = access;
     accessNotice.hidden = access === "writer";
     takeOver.hidden = access !== "reader";
@@ -916,6 +1216,10 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
   return {
     observe(nowMs: number, visible = true) {
       if (!canPlay()) return null;
+      const gap = (nowMs - state.lastSeenMs) / MILLISECONDS_PER_SECOND;
+      if (visible && !options.sceneMode?.().hidden && state.lastSeenMs > 0 && gap > 0 && gap < AWAY_GAP_SECONDS) {
+        observeDailyFlour(state, Math.floor(nowMs / UTC_DAY_MS));
+      }
       const summary = observeTime(state, nowMs, undefined, visible);
       if (summary) showReturn(summary);
       render();
@@ -923,7 +1227,21 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
     },
     advance(seconds: number) {
       if (!canPlay()) return;
-      step(state, seconds);
+      const previousTicks = state.ticks;
+      const mode = options.sceneMode?.() ?? { hidden: false, reduced: true };
+      if (!mode.hidden) observeDailyFlour(state, Math.floor(options.now() / UTC_DAY_MS));
+      step(state, seconds, "active", !mode.hidden);
+      if (state.ticks > previousTicks && !mode.hidden && access === "writer"
+          && state.automation.bakersTimer && helpersUnlocked(state).bakersTimer
+          && state.fridge.shelf >= state.automation.bakeShelf && mayBake(state)
+          && autoBakeFailedBatch !== state.permanent.bakes) {
+        const baked = bake(state);
+        if (baked && options.commitBake?.(baked.next)) {
+          state = baked.next;
+          autoBakeFailedBatch = null;
+          if (timeline) timeline.startRising(performance.now());
+        } else autoBakeFailedBatch = state.permanent.bakes;
+      }
       render();
     },
     snapshot: () => state,

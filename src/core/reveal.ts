@@ -46,6 +46,10 @@ export function recordBakeReveal(state: GameState): void {
   }
 }
 
+export function recordCrumbShotReveal(state: GameState): void {
+  if (state.milestones.shots.length > 0) revealTab(state, "Crumb Shots");
+}
+
 export function updateReveal(state: GameState): void {
   recordFlour(state, state.resources.flour);
   recordMurmurs(state, 0);

@@ -44,7 +44,15 @@ test("research: purchased effects reach job rates and Pantry capacity", () => {
   expect(state.flourCap).toBe(2500);
   expect(assign(state, "miller", 1)).toBe(true);
   step(state, 0.1);
-  expect(state.resources.flour).toBeCloseTo(0.06, 12);
+  expect(state.milestones.shots).toEqual(["first-research", "five-research", "ten-research"]);
+  expect(state.resources.flour).toBeCloseTo(0.06 * 1.03, 12);
+  // Preset legacy research has no recorded achievement events.
+  const legacy = newGame(1);
+  legacy.research = [...RESEARCH_NAMES];
+  legacy.jobs.miller = 1;
+  step(legacy, 0.1);
+  expect(legacy.resources.flour).toBeCloseTo(0.06, 12);
+  expect(legacy.milestones.shots).toEqual([]);
   expect(researchMultiplier(state, "Scoring")).toBe(1.5);
   expect(researchMultiplier(state, "Lamination")).toBe(1.5);
   expect(researchMultiplier(state, "Cold Proof")).toBe(1.5);
@@ -72,6 +80,14 @@ test("research: Treatises open after every research", () => {
   expect(treatiseMultiplier(state)).toBeCloseTo(1.1025, 12);
   expect(assign(state, "miller", 1)).toBe(true);
   step(state, 0.1);
-  expect(state.resources.flour).toBeCloseTo(0.06615, 12);
+  expect(state.milestones.shots).toEqual(["first-research", "five-research", "ten-research"]);
+  expect(state.resources.flour).toBeCloseTo(0.06615 * 1.03, 12);
+  const legacy = newGame(1);
+  legacy.research = [...RESEARCH_NAMES];
+  legacy.treatises = 2;
+  legacy.jobs.miller = 1;
+  step(legacy, 0.1);
+  expect(legacy.resources.flour).toBeCloseTo(0.06615, 12);
+  expect(legacy.milestones.shots).toEqual([]);
   expect(deserialise(serialise(state))).toEqual({ ok: true, state });
 });

@@ -1,12 +1,19 @@
 import { BAKE_ELIGIBLE_SHELF, BAKERY_RACK_LIMIT, BUILDING_NAMES, DEFAULT_HYDRATION, DOCTRINE_FINISH_TICK, DOCTRINE_NAMES, FEED_MAX_PER_SECOND, FEED_WINDOW_MS, FORAY_JARS, FORAY_RESEARCH, FRIDGE_RESEARCH, GEAR_NAMES, HERITAGE, HERITAGE_NAMES, JOB_REQUIREMENTS, LOAF_KINDS, MAX_FRIDGE_SHELF, MAX_RNG_STATE, MOLD_BASE_HP, MOTHER_FIRST_SHELF, RESEARCH, RESOURCE_NAMES, SAVE_MAX_BYTES, SAVE_VERSION, STARTING_TABS, TABS, VALUE_CAP, WORKER_JOBS, MONARCH_COUNT, type Doctrine, type ResearchName, type Tab } from "./data";
 import { STRAIN_BONUS_KINDS, STRAIN_NAME_LIMIT, STRAIN_SHELF_LIMIT, STRAIN_TIER_NAMES, STRAIN_TIERS } from "./data";
 import { RAISIN_BOOST_TICKS, RAISIN_MAX_TICKS, SPLIT_SHELF_INTERVAL, STEP_MICROS } from "./data";
+import { CAPTAIN_NAME_LIMIT, FEAST_FIRST_SHELF, FEAST_TICKS, JARS_PER_SHELF, WALL_LIMIT } from "./data";
 import { settleDoctrine } from "./doctrine";
-import { clearedShelf, crockMother, encounterStats, moldStats } from "./fridge";
+import { clearedShelf, crockMother, encounterStats, moldStats, monarchIndex } from "./fridge";
 import { hasResearch, treatisesUnlocked } from "./research";
 import { recordShelfMilestone, updateReveal } from "./reveal";
 import { assertPlayableState, emptyBuildings, emptyHeritage, emptyJobs, newFridge, newMinuteProgress, newPermanentProgress, workerCount, type FridgeState, type GameState, type GuardStats, type MinuteProgress, type PermanentProgress, type Strain } from "./state";
 import { activeStrainLimit } from "./strains";
+import { BAKERY_ARRANGEMENTS, TRIAL_OPEN_SHELF, type BakeryArrangement } from "./data";
+import { bakeryKeepsakeSlots, bakerySlotLimit } from "./bakery";
+import { newAutomation } from "./state";
+import { AUTOMATION_RATIO_MAX } from "./data";
+import { assertMilestones, newMilestones, type Milestones } from "./milestones";
+import { assertDailyFlour, newDailyFlour, type DailyFlour } from "./daily";
 
 type Fields = Record<string, unknown>;
 type LoadResult = { ok: true; state: GameState } | { ok: false; problem: string };
@@ -24,14 +31,37 @@ const V8_SAVE_FIELDS = [...V7_SAVE_FIELDS, "bestShelf"];
 const V9_SAVE_FIELDS = [...V8_SAVE_FIELDS, "doctrine", "devotionBursts"];
 const V10_SAVE_FIELDS = [...V9_SAVE_FIELDS, "flavor"];
 const V14_SAVE_FIELDS = [...V10_SAVE_FIELDS, "permanent"];
-const SAVE_FIELDS = [...V14_SAVE_FIELDS, "minute"];
+const V15_SAVE_FIELDS = [...V14_SAVE_FIELDS, "minute"];
+const V16_SAVE_FIELDS = [...V15_SAVE_FIELDS, "feast"];
+const V17_SAVE_FIELDS = [...V16_SAVE_FIELDS, "activeTrial"];
+const V18_SAVE_FIELDS = [...V17_SAVE_FIELDS, "trialClass", "trialRecords"];
+const V19_SAVE_FIELDS = [...V18_SAVE_FIELDS, "automation"];
+const V20_SAVE_FIELDS = [...V19_SAVE_FIELDS, "milestones"];
+const SAVE_FIELDS = [...V20_SAVE_FIELDS, "daily"];
 const V11_PERMANENT_FIELDS = ["mother", "bakes", "loaves", "bakedDoctrines"];
 const V12_PERMANENT_FIELDS = [...V11_PERMANENT_FIELDS, "heritage", "hasReturnedFromAway", "discoveredStrain"];
-const PERMANENT_FIELDS = [...V12_PERMANENT_FIELDS, "nextStrainId", "spores", "strainShelf", "activeStrains",
+const V15_PERMANENT_FIELDS = [...V12_PERMANENT_FIELDS, "nextStrainId", "spores", "strainShelf", "activeStrains",
   "keepsakeStrains", "monarchGrudges", "lastStrainDrop"];
+const V16_PERMANENT_FIELDS = [...V15_PERMANENT_FIELDS, "wall"];
+const V17_PERMANENT_FIELDS = [...V16_PERMANENT_FIELDS, "bakeryWindow", "arrangements", "breadLineKind"];
+const PERMANENT_FIELDS = [...V17_PERMANENT_FIELDS, "trialsWon"];
 const V7_FRIDGE_FIELDS = ["shelf", "jar", "moldHp", "squad", "restTicks", "losses", "lastLoss", "overrideUsed", "gear"];
 const V13_FRIDGE_FIELDS = [...V7_FRIDGE_FIELDS, "bankedMother"];
 const MIGRATIONS = new Map<number, Migration>([
+  [20, old => {
+    checkFields(old, "", V20_SAVE_FIELDS);
+    return { ...old, version: 21, daily: newDailyFlour() };
+  }],
+  [19, old => {
+    checkFields(old, "", V19_SAVE_FIELDS);
+    const milestones = newMilestones();
+    milestones.counts.feeds = Math.min(Number.MAX_SAFE_INTEGER, Math.floor(amount(object(old.tallies, "tallies").devotion, "tallies.devotion")));
+    return { ...old, version: 20, milestones };
+  }],
+  [18, old => {
+    checkFields(old, "", V18_SAVE_FIELDS);
+    return { ...old, version: 19, automation: newAutomation() };
+  }],
   [1, old => {
     checkFields(old, "", V1_SAVE_FIELDS);
     return { ...old, version: 2, jobs: emptyJobs(), guardTarget: 0 };
@@ -92,7 +122,8 @@ const MIGRATIONS = new Map<number, Migration>([
     checkFields(old, "", V14_SAVE_FIELDS);
     const permanent = object(old.permanent, "permanent");
     checkFields(permanent, "permanent.", V12_PERMANENT_FIELDS);
-    return { ...old, version: 13, permanent: { ...newPermanentProgress(), ...permanent } };
+    const { wall, bakeryWindow, arrangements, breadLineKind, trialsWon, ...defaults } = newPermanentProgress();
+    return { ...old, version: 13, permanent: { ...defaults, ...permanent } };
   }],
   [13, old => {
     checkFields(old, "", V14_SAVE_FIELDS);
@@ -104,6 +135,24 @@ const MIGRATIONS = new Map<number, Migration>([
     checkFields(old, "", V14_SAVE_FIELDS);
     const seed = counter(object(old.rng, "rng").state, "rng.state");
     return { ...old, version: 15, minute: newMinuteProgress(seed) };
+  }],
+  [15, old => {
+    checkFields(old, "", V15_SAVE_FIELDS);
+    const permanent = object(old.permanent, "permanent");
+    checkFields(permanent, "permanent.", V15_PERMANENT_FIELDS);
+    return { ...old, version: 16, permanent: { ...permanent, wall: [] }, feast: { used: false, remainingTicks: 0 } };
+  }],
+  [16, old => {
+    checkFields(old, "", V16_SAVE_FIELDS);
+    const permanent = object(old.permanent, "permanent");
+    checkFields(permanent, "permanent.", V16_PERMANENT_FIELDS);
+    return { ...old, version: 17, activeTrial: null, permanent: { ...permanent, bakeryWindow: [], arrangements: [], breadLineKind: null } };
+  }],
+  [17, old => {
+    checkFields(old, "", V17_SAVE_FIELDS);
+    const permanent = object(old.permanent, "permanent");
+    checkFields(permanent, "permanent.", V17_PERMANENT_FIELDS);
+    return { ...old, version: 18, trialClass: old.activeTrial, trialRecords: {}, permanent: { ...permanent, trialsWon: [] } };
   }],
 ]);
 const TALLY_FIELDS = ["devotion", "thought", "valour"];
@@ -285,7 +334,84 @@ function readLastStrainDrop(raw: unknown): PermanentProgress["lastStrainDrop"] {
   return { name: readStrainName(drop.name), spores };
 }
 
-function readPermanent(value: unknown): PermanentProgress {
+function readWall(value: unknown, bakes: number, currentShelf: number, bestShelf: number, loaves: PermanentProgress["loaves"]): PermanentProgress["wall"] {
+  if (!Array.isArray(value) || value.length > WALL_LIMIT) throw new RangeError("Invalid Wall slot count");
+  let previousBatch = -1;
+  let previousShelf = 0;
+  return value.map((entry: unknown, index) => {
+    const path = `permanent.wall[${index}]`;
+    const record = object(entry, path);
+    checkFields(record, `${path}.`, ["name", "shelf", "batch", "monarchIndex"]);
+    const { name } = record;
+    if (typeof name !== "string" || !name.trim() || name !== name.trim() || name.length > CAPTAIN_NAME_LIMIT || /\p{Cc}/u.test(name)) {
+      throw new TypeError(`Invalid captain name at ${path}`);
+    }
+    const batch = counter(record.batch, `${path}.batch`);
+    const shelf = counter(record.shelf, `${path}.shelf`);
+    const monarch = counter(record.monarchIndex, `${path}.monarchIndex`);
+    if (batch > bakes || batch < previousBatch || (batch === previousBatch && shelf <= previousShelf)) {
+      throw new RangeError(`Invalid captain batch or shelf order at ${path}`);
+    }
+    const batchShelf = batch === bakes ? currentShelf : loaves.find(loaf => loaf.id === batch + 1)?.size ?? bestShelf;
+    if (shelf < 1 || shelf > MAX_FRIDGE_SHELF || shelf > bestShelf || shelf > batchShelf
+        || monarch !== monarchIndex({ shelf, jar: JARS_PER_SHELF })) {
+      throw new RangeError(`Invalid captain shelf or Monarch at ${path}`);
+    }
+    previousBatch = batch;
+    previousShelf = shelf;
+    return { name, shelf, batch, monarchIndex: monarch };
+  });
+}
+
+function readFeast(value: unknown, currentShelf: number, ticks: number): GameState["feast"] {
+  const feast = object(value, "feast");
+  checkFields(feast, "feast.", ["used", "remainingTicks"]);
+  const { used } = feast;
+  const remainingTicks = counter(feast.remainingTicks, "feast.remainingTicks");
+  if (typeof used !== "boolean" || remainingTicks > FEAST_TICKS || (!used && remainingTicks !== 0)
+      || (used && (currentShelf < FEAST_FIRST_SHELF || ticks < FEAST_TICKS - remainingTicks))) {
+    throw new RangeError("Invalid Feast state");
+  }
+  return { used, remainingTicks };
+}
+
+function readTrial(value: unknown): GameState["activeTrial"] {
+  if (value === null) return null;
+  if (typeof value === "string" && Object.hasOwn(TRIAL_OPEN_SHELF, value)) return value as GameState["activeTrial"];
+  throw new TypeError("Unknown active Trial");
+}
+
+function readBakery(fields: Fields, bakes: number, rack: PermanentProgress["loaves"]): Pick<PermanentProgress, "bakeryWindow" | "arrangements" | "breadLineKind"> {
+  if (!Array.isArray(fields.arrangements) || fields.arrangements.some(name => !BAKERY_ARRANGEMENTS.includes(name as BakeryArrangement))
+      || new Set(fields.arrangements).size !== fields.arrangements.length) throw new RangeError("Invalid Bakery arrangements");
+  const arrangements = fields.arrangements as BakeryArrangement[];
+  const breadLineKind = fields.breadLineKind === null ? null : LOAF_KINDS.find(kind => kind === fields.breadLineKind);
+  if (breadLineKind === undefined || arrangements.includes("The Bread Line") !== (breadLineKind !== null)) throw new RangeError("Invalid Bread Line kind");
+  const limit = bakerySlotLimit({ permanent: { bakes } });
+  if (!Array.isArray(fields.bakeryWindow) || fields.bakeryWindow.length > limit) throw new RangeError("Invalid bakeryWindow size");
+  const ids = new Set(rack.map(loaf => loaf.id));
+  const slots = new Set<number>();
+  const bakeryWindow = fields.bakeryWindow.map(entry => {
+    const placement = object(entry, "bakeryWindow");
+    checkFields(placement, "bakeryWindow.", ["slot", "loaf"]);
+    const slot = counter(placement.slot, "bakeryWindow.slot");
+    if (slot >= limit || slots.has(slot)) throw new RangeError("Invalid or duplicate bakeryWindow slot");
+    slots.add(slot);
+    const loaf = object(placement.loaf, "bakeryWindow.loaf");
+    checkFields(loaf, "loaf.", ["id", "kind", "size", "motherClaimed"]);
+    const id = counter(loaf.id, "loaf.id");
+    const size = counter(loaf.size, "loaf.size");
+    const kind = LOAF_KINDS.find(kind => kind === loaf.kind);
+    if (id < 1 || id > bakes || ids.has(id)) throw new RangeError("Invalid or duplicate loaf ID");
+    ids.add(id);
+    if (!kind) throw new TypeError("Unknown loaf kind");
+    if (size < BAKE_ELIGIBLE_SHELF || size > MAX_FRIDGE_SHELF) throw new RangeError("Invalid loaf size");
+    return { slot, loaf: { id, kind, size, motherClaimed: amount(loaf.motherClaimed, "loaf.motherClaimed") } };
+  });
+  return { bakeryWindow, arrangements: [...arrangements], breadLineKind };
+}
+
+function readPermanent(value: unknown, currentShelf: number, bestShelf: number): PermanentProgress {
   const fields = object(value, "permanent");
   checkFields(fields, "permanent.", PERMANENT_FIELDS);
   const mother = amount(fields.mother, "permanent.mother");
@@ -330,18 +456,23 @@ function readPermanent(value: unknown): PermanentProgress {
   const nextStrainId = counter(fields.nextStrainId, "permanent.nextStrainId");
   if (nextStrainId < 1) throw new RangeError("Invalid next strain ID");
   const ids = new Set<number>();
+  if (!Array.isArray(fields.trialsWon) || fields.trialsWon.some(trial => readTrial(trial) === null)
+      || new Set(fields.trialsWon).size !== fields.trialsWon.length) throw new RangeError("Invalid Trials won");
+  const trialsWon = fields.trialsWon as NonNullable<GameState["activeTrial"]>[];
   const strainShelf = readStrains(fields.strainShelf, STRAIN_SHELF_LIMIT, nextStrainId, ids);
-  const activeStrains = readStrains(fields.activeStrains, activeStrainLimit(bakes), nextStrainId, ids);
-  const keepsakeStrains = readStrains(fields.keepsakeStrains, heritage.Lineage, nextStrainId, ids);
+  const activeStrains = readStrains(fields.activeStrains, activeStrainLimit(bakes, trialsWon.includes("Contamination")), nextStrainId, ids);
+  const bakery = readBakery(fields, bakes, loaves);
+  const keepsakeStrains = readStrains(fields.keepsakeStrains, heritage.Lineage + bakeryKeepsakeSlots({ permanent: bakery }), nextStrainId, ids);
   const { monarchGrudges } = fields;
   if (!Array.isArray(monarchGrudges) || monarchGrudges.length !== MONARCH_COUNT
       || !monarchGrudges.every((flag: unknown) => typeof flag === "boolean")) {
     throw new RangeError("Invalid Monarch grudges");
   }
   return {
-    mother, bakes, loaves, bakedDoctrines: [...doctrines], heritage, hasReturnedFromAway, discoveredStrain,
+    mother, bakes, loaves, ...bakery, trialsWon: [...trialsWon], bakedDoctrines: [...doctrines], heritage, hasReturnedFromAway, discoveredStrain,
     nextStrainId, spores: counter(fields.spores, "permanent.spores"), strainShelf, activeStrains, keepsakeStrains,
     monarchGrudges: [...monarchGrudges], lastStrainDrop: readLastStrainDrop(fields.lastStrainDrop),
+    wall: readWall(fields.wall, bakes, currentShelf, bestShelf, [...loaves, ...bakery.bakeryWindow.map(entry => entry.loaf)]),
   };
 }
 
@@ -403,6 +534,58 @@ function readMinute(value: unknown, ticks: number, currentShelf: number, bestShe
   };
 }
 
+function readTrialRecords(value: unknown, bestShelf: number): GameState["trialRecords"] {
+  const fields = object(value, "trialRecords");
+  const result: GameState["trialRecords"] = {};
+  for (const [key, value] of Object.entries(fields)) {
+    if (key !== "Main" && readTrial(key) === null) throw new RangeError("Invalid Trial record class");
+    const record = object(value, "trial record");
+    checkFields(record, "trial record.", ["splits", "rate"]);
+    result[key as keyof typeof result] = { splits: readSplits(record.splits, "trial record.splits", Number.MAX_SAFE_INTEGER,
+      Math.min(MAX_FRIDGE_SHELF, bestShelf + 1)), rate: amount(record.rate, "trial record.rate") };
+  }
+  return result;
+}
+
+function readAutomation(value: unknown): GameState["automation"] {
+  const fields = object(value, "automation");
+  checkFields(fields, "automation.", ["ratioKeeper", "ratios", "buildersHand", "steward", "bakersTimer", "bakeShelf"]);
+  const ratios = object(fields.ratios, "automation.ratios");
+  checkFields(ratios, "automation.ratios.", WORKER_JOBS);
+  const result = newAutomation();
+  for (const key of ["ratioKeeper", "buildersHand", "steward", "bakersTimer"] as const) {
+    if (typeof fields[key] !== "boolean") throw new TypeError(`automation.${key} must be a boolean`);
+    result[key] = fields[key];
+  }
+  for (const job of WORKER_JOBS) {
+    const ratio = counter(ratios[job], `automation.ratios.${job}`);
+    if (ratio > AUTOMATION_RATIO_MAX) throw new RangeError(`automation.ratios.${job} exceeds its maximum`);
+    result.ratios[job] = ratio;
+  }
+  const shelf = counter(fields.bakeShelf, "automation.bakeShelf");
+  if (shelf < BAKE_ELIGIBLE_SHELF || shelf > MAX_FRIDGE_SHELF) throw new RangeError("Invalid automation bake shelf");
+  result.bakeShelf = shelf;
+  return result;
+}
+
+function readMilestones(value: unknown): Milestones {
+  const fields = object(value, "milestones");
+  checkFields(fields, "milestones.", ["counts", "shots", "pages"]);
+  const counts = object(fields.counts, "milestones.counts");
+  const result = structuredClone({ counts, shots: fields.shots, pages: fields.pages }) as unknown as Milestones;
+  assertMilestones(result);
+  return result;
+}
+
+function readDaily(value: unknown): DailyFlour {
+  const fields = object(value, "daily");
+  checkFields(fields, "daily.", ["highestDay", "pendingDay", "activatedDay", "activatedKind"]);
+  const nullable = (key: string) => fields[key] === null ? null : counter(fields[key], `daily.${key}`);
+  const daily = { highestDay: nullable("highestDay"), pendingDay: nullable("pendingDay"), activatedDay: nullable("activatedDay"), activatedKind: nullable("activatedKind") };
+  assertDailyFlour(daily);
+  return daily;
+}
+
 function readState(root: Fields, originalVersion = SAVE_VERSION): GameState {
   checkFields(root, "", SAVE_FIELDS);
   const rng = object(root.rng, "rng");
@@ -425,10 +608,18 @@ function readState(root: Fields, originalVersion = SAVE_VERSION): GameState {
 
   const ticks = counter(root.ticks, "ticks");
   const parsedFridge = readFridge(root.fridge);
+  const currentShelf = clearedShelf(parsedFridge);
   const bestShelf = counter(root.bestShelf, "bestShelf");
 
   const state: GameState = {
+    daily: readDaily(root.daily),
+    milestones: readMilestones(root.milestones),
+    automation: readAutomation(root.automation),
     version: SAVE_VERSION,
+    activeTrial: readTrial(root.activeTrial),
+    trialClass: readTrial(root.trialClass),
+    trialRecords: readTrialRecords(root.trialRecords, bestShelf),
+    feast: readFeast(root.feast, currentShelf, ticks),
     minute: readMinute(root.minute, ticks, parsedFridge.shelf, bestShelf),
     saveCounter: counter(root.saveCounter, "saveCounter"),
     lastSeenMs: counter(root.lastSeenMs, "lastSeenMs"),
@@ -445,7 +636,7 @@ function readState(root: Fields, originalVersion = SAVE_VERSION): GameState {
     guardTarget: counter(root.guardTarget, "guardTarget"),
     fridge: parsedFridge,
     bestShelf,
-    permanent: readPermanent(root.permanent),
+    permanent: readPermanent(root.permanent, currentShelf, bestShelf),
     buildings,
     hydration: amount(root.hydration, "hydration"),
     treatises: counter(root.treatises, "treatises"),

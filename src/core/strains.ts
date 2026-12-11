@@ -5,8 +5,10 @@ import {
   STRAIN_REROLL_FACTOR, STRAIN_SHELF_LIMIT, STRAIN_TIER_NAMES, STRAIN_TIERS, type StrainBonusKind, type StrainTier,
 } from "./data";
 import { revealTab } from "./reveal";
+import { updateMilestones } from "./milestones";
 import { nextInt } from "./rng";
 import type { GameState, Strain } from "./state";
+import { bakeryKeepsakeSlots } from "./bakery";
 
 export function tierOdds(shelf: number): Record<StrainTier, number> {
   const steps = Math.max(0, Math.floor(shelf / MONARCH_SHELF_INTERVAL) - 1);
@@ -66,6 +68,7 @@ export function discoverStrain(state: GameState, shelf: number, grudge = false) 
   const strain = createStrain(state, shelf, grudge);
   if (!strain) return null;
   state.permanent.discoveredStrain = true;
+  updateMilestones(state, ["strains"]);
   revealTab(state, "Strains");
   const stash = state.permanent.strainShelf;
   if (stash.length >= STRAIN_SHELF_LIMIT) return { strain, spores: addSpores(state, strain) };
@@ -73,8 +76,8 @@ export function discoverStrain(state: GameState, shelf: number, grudge = false) 
   return { strain, spores: 0 };
 }
 
-export function activeStrainLimit(bakes: number): number {
-  return STRAIN_BASE_ACTIVE_SLOTS + Number(bakes >= STRAIN_EXTRA_SLOT_BAKES);
+export function activeStrainLimit(bakes: number, contaminationWon = false): number {
+  return STRAIN_BASE_ACTIVE_SLOTS + Number(bakes >= STRAIN_EXTRA_SLOT_BAKES) + Number(contaminationWon);
 }
 
 function locateStrain(state: GameState, id: number) {
@@ -92,8 +95,8 @@ export function moveStrain(state: GameState, id: number, destination: "shelf" | 
   const { strainShelf, activeStrains, keepsakeStrains, heritage, bakes } = state.permanent;
   const slots = {
     shelf: { list: strainShelf, limit: STRAIN_SHELF_LIMIT },
-    active: { list: activeStrains, limit: activeStrainLimit(bakes) },
-    keepsake: { list: keepsakeStrains, limit: heritage.Lineage },
+    active: { list: activeStrains, limit: activeStrainLimit(bakes, state.permanent.trialsWon.includes("Contamination")) },
+    keepsake: { list: keepsakeStrains, limit: heritage.Lineage + bakeryKeepsakeSlots(state) },
   };
   if (!Object.hasOwn(slots, destination)) return false;
   const target = slots[destination];
