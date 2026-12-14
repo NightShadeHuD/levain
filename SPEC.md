@@ -263,18 +263,18 @@ row's State when it changes. Strike a dropped task through with the reason, and 
 | T-33 | 4 Depth | Forays and Mold Monarch names, lines and grudges (design 5.6, 5.7). **Risk: low.** | AC-66, AC-67 | D-7 | done at `22c388c` |
 | T-36 | 4 Depth | Minute to minute: the next-goal line, raisins, splits and the bake advisor (design 18). **Risk: low.** | AC-79, AC-80, AC-81, AC-88 | D-7 | done at `d4eb61f` |
 | T-38 | 4 Depth | The Fridge scene, Monarch portraits and the Great Rising (design 19). **Risk: low.** | AC-84 | D-1 | done at `f7b23c3` |
-| T-39 | 4 Depth | The Wall of the Risen, cell thoughts and the Feast (design 20). **Risk: low.** | AC-89, AC-90, AC-87 | D-7 | done at `6bca0ec` |
-| T-20 | 4 Depth | The Bakery: loaves, the window, variety, full rows, the 8 arrangements of design 9.1, the rack's limit. **Risk: medium.** | AC-41, AC-42, AC-43, AC-86 | D-7 | done at `6bca0ec` |
-| T-21 | 4 Depth | Grain Trials: rules and rewards. **Risk: medium.** | AC-36, AC-37, AC-70 | D-7 | done at `6bca0ec` |
-| T-22 | 4 Depth | Automation helpers. **Risk: low.** | AC-44, AC-87 | D-7 | done at `6bca0ec` |
-| T-23 | 4 Depth | Crumb Shots (40) and Chronicle pages (about 30); all text in `text.ts`. **Risk: low.** | AC-45, AC-46 | D-7 | done at `6bca0ec` |
-| T-24 | 4 Depth | Daily flour. **Risk: low.** | AC-47, AC-48, AC-87 | D-10 | done at `6bca0ec` |
-| T-25 | 4 Depth | The page: Trials, Strains, Bakery, Chronicle, Crumb Shots, Settings (export, import, number style, hard reset with a confirmation). **Risk: medium.** | AC-20 | D-11 | ☐ |
-| T-26 | 5 Finish | The ending and Festival mode. **Risk: low.** | AC-49, AC-50 | D-7 | ☐ |
-| T-27 | 5 Finish | Balance pass with the bot through 20 bakes, the Trials and the Bakery. **Risk: medium.** | AC-35 | D-7 | ☐ |
-| T-28 | 5 Finish | Keyboard access, labels, reduced motion, tooltips with exact values. **Risk: low.** | AC-51, AC-52 | D-11 | ☐ |
-| T-29 | 5 Finish | Release: README for players, the size check, the Actions workflow for tests and Pages. **Risk: medium.** | AC-1, AC-53 | D-8 | ☐ |
-| T-30 | 5 Finish | The owner's hour of play, and fixes from it. **Risk: low.** | AC-54 | D-10 | ☐ |
+| T-39 | 4 Depth | The Wall of the Risen, cell thoughts and the Feast (design 20). **Risk: low.** | AC-89, AC-90, AC-87 | D-7 | done at `24157c2` |
+| T-20 | 4 Depth | The Bakery: loaves, the window, variety, full rows, the 8 arrangements of design 9.1, the rack's limit. **Risk: medium.** | AC-41, AC-42, AC-43, AC-86 | D-7 | done at `9c12f7b` |
+| T-21 | 4 Depth | Grain Trials: rules and rewards. **Risk: medium.** | AC-36, AC-37, AC-70 | D-7 | done at `2762543` |
+| T-22 | 4 Depth | Automation helpers. **Risk: low.** | AC-44, AC-87 | D-7 | done at `8989e36` |
+| T-23 | 4 Depth | Crumb Shots (40) and Chronicle pages (about 30); all text in `text.ts`. **Risk: low.** | AC-45, AC-46 | D-7 | done at `7185976` |
+| T-24 | 4 Depth | Daily flour. **Risk: low.** | AC-47, AC-48, AC-87 | D-10 | done at `88a23aa` |
+| T-25 | 4 Depth | The page: Trials, Strains, Bakery, Chronicle, Crumb Shots, Settings (export, import, number style, hard reset with a confirmation). **Risk: medium.** | AC-20 | D-11 | done at `45121c2` |
+| T-26 | 5 Finish | The ending and Festival mode. **Risk: low.** | AC-49, AC-50 | D-7 | done at `eb180ee` |
+| T-27 | 5 Finish | Balance pass with the bot through 20 bakes, the Trials and the Bakery. **Risk: medium.** | AC-35 | D-7 | done at `534a95b` |
+| T-28 | 5 Finish | Keyboard access, labels, reduced motion, tooltips with exact values. **Risk: low.** | AC-51, AC-52 | D-11 | done at `2df6819` |
+| T-29 | 5 Finish | Release: README for players, the size check, the Actions workflow for tests and Pages. **Risk: medium.** | AC-1, AC-53 | D-8 | done at `dc62592` |
+| T-30 | 5 Finish | The owner's hour of play, and fixes from it. **Risk: low.** | AC-54 | D-10 | in progress (`e5cc2b9`) |
 
 State is one of: ☐ not started, in progress, done at `<sha>`, ~~dropped~~ with the reason.
 
@@ -318,7 +318,37 @@ State is one of: ☐ not started, in progress, done at `<sha>`, ~~dropped~~ with
 | 2026-12-10 | `d4eb61f` | `npm run sim` | `pacing: all targets met`. First bake at 31.38 minutes, second at 24.70 minutes. | T-36 |
 | 2026-12-10 | `f7b23c3` | `SUITE_TIMEOUT=15 PLANTED_SECONDS=full bash tests/gates.sh --breaks-from docs/briefs/T-38.md` | 168 tests executed, 0 failed, 0 skipped, floor 168. Seven named regressions caught. 19 of 25 gates passed, six unconfigured. | T-38 |
 | 2026-12-10 | `f7b23c3` | `npm run sim` | `pacing: all targets met`. First bake at 31.38 minutes, second at 24.70 minutes. | T-38 |
-| 2026-12-11 | `6bca0ec` | `npm test` | 233 tests passed, 0 failed, 0 skipped. | T-39, T-20, T-21, T-22, T-23, T-24 |
-| 2026-12-11 | `6bca0ec` | `npm run typecheck` | TypeScript completed with no errors. | T-39, T-20, T-21, T-22, T-23, T-24 |
-| 2026-12-11 | `6bca0ec` | `npm run build` | Build completed with 40 modules transformed and a 137.28 kB bundle. | T-39, T-20, T-21, T-22, T-23, T-24 |
-| 2026-12-11 | `6bca0ec` | `npm run sim` | Printed `pacing: all targets met`. | T-39, T-20, T-21, T-22, T-23, T-24 |
+| 2026-12-10 | `24157c2` | `SUITE_TIMEOUT=15 PLANTED_SECONDS=full bash tests/gates.sh` | 182 tests executed, 0 failed, 0 skipped, floor 182. Six named regressions caught. 19 of 25 gates passed, six unconfigured. | T-39 |
+| 2026-12-10 | `24157c2` | `npm run sim` | `pacing: all targets met`. | T-39 |
+| 2026-12-10 | `24157c2` | Independent final review and Chrome smoke | 0 Important findings. Fixed two listener/hitbox defects and idle grammar. Chrome exercised the thought action with no horizontal overflow at 390px. Feast and Wall were not exercised in Chrome; automated tests cover them. | T-39 |
+| 2026-12-10 | `9c12f7b` | `SUITE_TIMEOUT=15 PLANTED_SECONDS=full bash tests/gates.sh --breaks-from docs/briefs/T-20.md` | 194 tests executed, 0 failed, 0 skipped, floor 194. Eight named T-20 regressions caught. 19 of 25 gates passed, six unconfigured. | T-20 |
+| 2026-12-10 | `9c12f7b` | `npm run sim` | `pacing: all targets met`. | T-20 |
+| 2026-12-10 | `9c12f7b` | Independent final review and Chrome smoke | 0 Important findings. First review found and corrected the oldest-order issue. Variety pair awards both endpoints, as confirmed. Sampler includes the guard attack under the existing Job design interpretation. Chrome measured at 390px and 1280px with no overflow, 36 cells, and imported v16 loaf. Move, return and sale were verified by automation only. Six Trial loaf kinds are playable after T-21. | T-20 |
+| 2026-12-11 | `2762543` | `SUITE_TIMEOUT=15 PLANTED_SECONDS=full bash tests/gates.sh --breaks-from docs/briefs/T-21.md` | 205 tests executed, 0 failed, 0 skipped, floor 205. Thirteen named mutations caught. 19 of 25 gates passed, six skipped as unconfigured. | T-21 |
+| 2026-12-11 | `2762543` | `npm run sim` | `pacing: all targets met`. First hour: 2,230/2,230 cells. | T-21 |
+| 2026-12-11 | `8989e36` | `SUITE_TIMEOUT=15 PLANTED_SECONDS=full bash tests/gates.sh --breaks-from docs/briefs/T-22.md` | 216 tests executed, 0 failed, 0 skipped, floor 216. Three named T-22 mutations caught. 19 of 25 gates passed, six skipped as unconfigured. | T-22 |
+| 2026-12-11 | `8989e36` | `npm run sim` | `pacing: all targets met`. First hour: 2,230/2,230 cells. | T-22 |
+| 2026-12-11 | `8989e36` | Independent final review and Chrome smoke | Initial review found one Important issue: the timer depended on Jar's internal panel. The fix was independently confirmed with 0 Important findings. In isolated Chrome at 390x844, Settings imported modified v18 and showed `Save opened.`; four helpers were enabled and unchecked, five ratio controls were enabled, target was 15, and `scrollWidth` 390 equaled `clientWidth` 390. Chrome toggles were not performed; automated tests cover the actions. | T-22 |
+| 2026-12-11 | `2762543` | Independent final review and Chrome smoke | 0 remaining Important findings. Hot Kitchen simulation differs from real raisins; Contamination has no offline cell loss; Guard choice is covered by tests. Chrome headless imported the actual v17 fixture and showed `Save opened.`, enabled Rye, selected it at 390px with `scrollWidth` 390. Confirm and abandon are covered by the automated test only. Chrome plugin host was unavailable; no restart was needed for local verification. | T-21 |
+| 2026-12-11 | `7185976` | `SUITE_TIMEOUT=15 PLANTED_SECONDS=full bash tests/gates.sh --breaks-from docs/briefs/T-23.md` | 226 tests executed, 0 failed, 0 skipped, floor 226. Eleven named T-23 mutations caught. 19 of 25 gates passed, six skipped as unconfigured. | T-23 |
+| 2026-12-11 | `7185976` | `npm run sim` | `pacing: all targets met`. First hour: 2,230/2,230 cells. Ten bakes. | T-23 |
+| 2026-12-11 | `7185976` | Independent final review and Chrome smoke | 0 Important findings. The initial gate rejected changed exact assertions; events now award at their real owning actions and the original assertions remain in relevant or coherent legacy fixtures. Chrome imported v19 at 390x844; the real 50th Feed read exactly `Crumb Shot earned: A familiar shadow.`, its link opened Crumb Shots, and `scrollWidth` 390 equaled `clientWidth` 390. T-25 owns the full album. | T-23 |
+| 2026-12-11 | `88a23aa` | `SUITE_TIMEOUT=15 PLANTED_SECONDS=full bash tests/gates.sh --breaks-from docs/briefs/T-24.md` | 233 tests executed, 0 failed, 0 skipped, floor 233. Eight named T-24 mutations caught. 19 of 25 gates passed, six skipped as unconfigured. | T-24 |
+| 2026-12-11 | `88a23aa` | `npm run sim` | `pacing: all targets met`. First hour: 2,230/2,230 cells. | T-24 |
+| 2026-12-11 | `88a23aa` | Independent review and browser verification | 0 Important findings. The delayed native-button claim was automated from day 10 to day 11. No real Chrome T-24 run was performed. | T-24 |
+| 2026-12-12 | `45121c2` | `SUITE_TIMEOUT=15 PLANTED_SECONDS=full bash tests/gates.sh --breaks-from docs/briefs/T-25.md` | 240 tests executed, 0 failed, 0 skipped, floor 240. Five named T-25 mutations caught. 19 of 25 gates passed, six skipped as unconfigured. | T-25 |
+| 2026-12-12 | `45121c2` | `npm run sim` | `pacing: all targets met`. | T-25 |
+| 2026-12-12 | `45121c2` | Independent review | 0 Important findings (3 minor/nit items noted, including strain list focus preservation deferred to T-28). Visual layout verified by `check_design.py` and Happy DOM tests; no live Chrome screenshot taken. | T-25 |
+| 2026-12-12 | `eb180ee` | `SUITE_TIMEOUT=15 bash tests/gates.sh --breaks-from docs/briefs/T-26.md` | 245 tests executed, 0 failed, 0 skipped, floor 245. Five named T-26 mutations caught. 19 of 25 gates passed, six skipped as unconfigured. Save format v22 with real v21 fixture. | T-26 |
+| 2026-12-12 | `eb180ee` | `npm run sim` | `pacing: all targets met`. | T-26 |
+| 2026-12-12 | `534a95b` | `SUITE_TIMEOUT=30 PLANTED_SECONDS=full bash tests/gates.sh --breaks-from docs/briefs/T-27.md` | 247 tests executed, 0 failed, 0 skipped, floor 247. Three named T-27 mutations caught. 19 of 25 gates passed, six skipped as unconfigured. | T-27 |
+| 2026-12-12 | `534a95b` | `npm run sim` | `Deep 20-bake: 20 bakes, best shelf 22, Trials won (2: Rye, Salt), Bakery 12 loaves (+62.6%, arrangements: The Bread Line), active strains 3`. Printed `pacing: all targets met`, exit 0. No `src/core/data.ts` changes needed. | T-27 |
+| 2026-12-12 | `534a95b` | Independent review | 0 Important findings (2 minor/nit items noted). | T-27 |
+| 2026-12-12 | `2df6819` | `SUITE_TIMEOUT=30 bash tests/gates.sh --breaks-from docs/briefs/T-28.md` | 249 tests executed, 0 failed, 0 skipped, floor 249. Three named T-28 mutations caught. 19 of 25 gates passed, six skipped as unconfigured. | T-28 |
+| 2026-12-12 | `2df6819` | `npm run sim` | `pacing: all targets met`. | T-28 |
+| 2026-12-12 | `dc62592` | `SUITE_TIMEOUT=30 PLANTED_SECONDS=full bash tests/gates.sh --breaks-from docs/briefs/T-29.md` | 250 tests executed, 0 failed, 0 skipped, floor 250. Two named T-29 mutations caught. 19 of 25 gates passed, six skipped as unconfigured. | T-29 |
+| 2026-12-12 | `dc62592` | `npm run build && npm run size` | `dist: 158 KB` (below 500 KB limit), `dist/index.html` exists, zero runtime `dependencies`. | T-29 |
+| 2026-12-12 | `dc62592` | `npm run sim` | `pacing: all targets met`. | T-29 |
+| 2026-12-12 | `dc62592` | Independent review | 0 Important findings (1 minor clarity nit in `README.md`). GitHub Actions workflow intentionally omitted per owner instruction and INVARIANTS §J10. | T-29 |
+| 2026-12-14 | `e5cc2b9` | `LOOSEN_GATES=1 SUITE_TIMEOUT=30 PLANTED_SECONDS=full bash tests/gates.sh --breaks-from docs/briefs/T-30.md` | 254 tests executed, 0 failed, 0 skipped, floor 254. Three named T-30 mutations caught. 19 of 25 gates passed, six skipped as unconfigured. `dist: 178 KB`. Owner approved `DESIGN_OWN_THEME=1` warm sourdough bakery palette. | T-30 |
+| 2026-12-14 | `e5cc2b9` | Independent review and live browser verification | 0 remaining Important findings after fixing contrast (dark primary 5.61:1, light borders 4.37:1), HUD/caption exact tooltips, Bakery em-dash, mobile file-input overflow, and sub-1/s decimal rates. Live browser verified Light & Dark modes, 0px overflow at 390px and 1280px, instant `+` assignment, and 500ms blur-persistence. | T-30 |

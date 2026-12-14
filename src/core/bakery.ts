@@ -5,7 +5,8 @@ import {
   BAKERY_VARIETY_PERCENT, LOAF_KINDS, LOAF_REFUND_FACTOR, LOAF_SIZE_PERCENT_DIVISOR, LOAF_STATS,
   PERCENT_SCALE, VALUE_CAP, type BakeryArrangement, type LoafKind,
 } from "./data";
-import type { GameState, Loaf, PermanentProgress } from "./state";
+import { assertPlayableState, type GameState, type Loaf, type PermanentProgress } from "./state";
+import { encounterStats, moldStats } from "./fridge";
 import { updateMilestones } from "./milestones";
 
 type BakeryRewardsState = { permanent: Pick<PermanentProgress, "arrangements"> };
@@ -66,8 +67,25 @@ export function recogniseArrangements(state: GameState): BakeryArrangement[] {
   if (cells.every(Boolean)) found.add("The Shop Window");
   const added = BAKERY_ARRANGEMENTS.filter(name => found.has(name) && !hasArrangement(state, name));
   state.permanent.arrangements.push(...added);
+  if (state.permanent.arrangements.length === BAKERY_ARRANGEMENTS.length && !state.permanent.festivalStarted) {
+    state.permanent.festivalStarted = true;
+    state.permanent.festivalMode = true;
+  }
   updateMilestones(state, ["arrangements"]);
   return added;
+}
+
+export function setFestivalMode(state: GameState, enabled: boolean): boolean {
+  assertPlayableState(state);
+  if (!state.permanent.festivalStarted) return false;
+  state.permanent.festivalMode = enabled;
+  const maxHp = encounterStats(state).hp;
+  if (state.fridge.moldHp > maxHp) state.fridge.moldHp = maxHp;
+  if (state.fridge.foray) {
+    const forayMax = moldStats(state.fridge.foray.shelf, state.fridge.foray.jar, enabled).hp;
+    if (state.fridge.foray.moldHp > forayMax) state.fridge.foray.moldHp = forayMax;
+  }
+  return true;
 }
 
 export function moveLoaf(state: GameState, id: number, slot: number | null): boolean {

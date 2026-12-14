@@ -79,29 +79,40 @@ export function runJobsTick(state: GameState, outputMultiplier = 1, dailyActive 
   if (state.activeTrial === "Neglect") state.jobs.ponderer = 0;
   fitJobs(state);
   const { jobs, resources } = state;
+  if (jobs.miller === 0 && jobs.ponderer === 0 && jobs.enzymer === 0 && resources.sugar === 0) {
+    resources.flour = Math.min(state.flourCap, resources.flour);
+    recordFlour(state, resources.flour);
+    return;
+  }
   const warmth = Math.min(VALUE_CAP, warmSpotMultiplier(state) * researchMultiplier(state, "Stretch and Fold"));
   const outputBonus = Math.min(VALUE_CAP, treatiseMultiplier(state) * doctrineFactor(state, "jobs") * outputMultiplier * bakeryJobFactor(state));
-  const mill = 1 + state.buildings["Bran Mill"] * BUILDINGS["Bran Mill"].effect.value;
-  const archive = 1 + state.buildings.Archive * BUILDINGS.Archive.effect.value;
-  resources.flour = Math.min(VALUE_CAP, resources.flour + jobs.miller * MILLER_FLOUR_PER_SECOND * STEP_SECONDS
-    * warmth * mill * outputBonus * doctrineFactor(state, "flour") * (1 + heritageBonus(state, "Appetite"))
-    * strainFactor(state, "flour") * bakeryFactor(state, "flour") * crumbShotFactor(state) * jobBoost(state, "miller")
-    * dailyFactor(state, "flour", dailyActive) * (state.activeTrial === "Whole Grain" ? TRIAL_RULES.wholeFlour : 1));
-  recordFlour(state, Math.min(resources.flour, state.flourCap));
-  const murmurs = Math.min(VALUE_CAP, jobs.ponderer * PONDERER_MURMURS_PER_SECOND * STEP_SECONDS
-    * warmth * archive * outputBonus * doctrineFactor(state, "murmurs") * (1 + heritageBonus(state, "Insight")) * bakeryFactor(state, "murmurs") * dailyFactor(state, "murmurs", dailyActive) * jobBoost(state, "ponderer"));
-  resources.murmurs = Math.min(VALUE_CAP, resources.murmurs + murmurs);
-  recordMurmurs(state, murmurs);
-  state.tallies.thought = Math.min(VALUE_CAP, state.tallies.thought + murmurs / MURMURS_PER_THOUGHT);
+  if (jobs.miller !== 0) {
+    const mill = 1 + state.buildings["Bran Mill"] * BUILDINGS["Bran Mill"].effect.value;
+    resources.flour = Math.min(VALUE_CAP, resources.flour + jobs.miller * MILLER_FLOUR_PER_SECOND * STEP_SECONDS
+      * warmth * mill * outputBonus * doctrineFactor(state, "flour") * (1 + heritageBonus(state, "Appetite"))
+      * strainFactor(state, "flour") * bakeryFactor(state, "flour") * crumbShotFactor(state) * jobBoost(state, "miller")
+      * dailyFactor(state, "flour", dailyActive) * (state.activeTrial === "Whole Grain" ? TRIAL_RULES.wholeFlour : 1));
+    recordFlour(state, Math.min(resources.flour, state.flourCap));
+  }
+  if (jobs.ponderer !== 0) {
+    const archive = 1 + state.buildings.Archive * BUILDINGS.Archive.effect.value;
+    const murmurs = Math.min(VALUE_CAP, jobs.ponderer * PONDERER_MURMURS_PER_SECOND * STEP_SECONDS
+      * warmth * archive * outputBonus * doctrineFactor(state, "murmurs") * (1 + heritageBonus(state, "Insight")) * bakeryFactor(state, "murmurs") * dailyFactor(state, "murmurs", dailyActive) * jobBoost(state, "ponderer"));
+    resources.murmurs = Math.min(VALUE_CAP, resources.murmurs + murmurs);
+    recordMurmurs(state, murmurs);
+    state.tallies.thought = Math.min(VALUE_CAP, state.tallies.thought + murmurs / MURMURS_PER_THOUGHT);
+  }
 
-  const enzymerInput = jobs.enzymer * ENZYMER_FLOUR_PER_SECOND * STEP_SECONDS * warmth;
-  const converted = Math.min(state.resources.flour, enzymerInput);
-  resources.flour -= converted;
-  resources.sugar = Math.min(VALUE_CAP, resources.sugar + converted * outputBonus * strainFactor(state, "sugar") * bakeryFactor(state, "sugar") * jobBoost(state, "enzymer")
-    * dailyFactor(state, "sugar", dailyActive) * (state.activeTrial === "Whole Grain" ? TRIAL_RULES.wholeEnzymer : 1)
-    * (state.permanent.trialsWon.includes("Whole Grain") ? TRIAL_REWARDS.enzymer : 1));
+  if (jobs.enzymer !== 0) {
+    const enzymerInput = jobs.enzymer * ENZYMER_FLOUR_PER_SECOND * STEP_SECONDS * warmth;
+    const converted = Math.min(state.resources.flour, enzymerInput);
+    resources.flour -= converted;
+    resources.sugar = Math.min(VALUE_CAP, resources.sugar + converted * outputBonus * strainFactor(state, "sugar") * bakeryFactor(state, "sugar") * jobBoost(state, "enzymer")
+      * dailyFactor(state, "sugar", dailyActive) * (state.activeTrial === "Whole Grain" ? TRIAL_RULES.wholeEnzymer : 1)
+      * (state.permanent.trialsWon.includes("Whole Grain") ? TRIAL_REWARDS.enzymer : 1));
+  }
 
-  shareSugar(state, warmth, outputBonus, dailyActive);
+  if (resources.sugar !== 0) shareSugar(state, warmth, outputBonus, dailyActive);
   resources.flour = Math.min(state.flourCap, resources.flour);
   resources.sugar = Math.min(state.flourCap, resources.sugar);
 }

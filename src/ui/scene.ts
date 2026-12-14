@@ -19,7 +19,7 @@ export function fridgeEncounter(state: GameState) {
   const { shelf, jar, moldHp } = foray ?? fridge;
   return {
     key: `${foray ? "foray" : "shelf"}/${shelf}/${jar}`,
-    enemy: foray ? moldStats(shelf, jar) : encounterStats(state),
+    enemy: foray ? moldStats(shelf, jar, state.permanent.festivalMode) : encounterStats(state),
     monarch: foray || moldHp === 0 ? null : monarchIndex(fridge),
     moldHp,
     guards: fridge.squad?.guards ?? 0,
@@ -221,16 +221,7 @@ export function makeJarPainter(canvas: HTMLCanvasElement): JarPainter | null {
 
     const painted = paintedCells(state, time, animated);
     const cells = painted.length;
-    const sprites = [...WORKER_JOBS, "idle"] as const;
-    let jobIndex = 0;
-    let limit = state.jobs.miller;
     for (let index = 0; index < cells; index += 1) {
-      const representedCell = index / cells * state.cells;
-      while (jobIndex < WORKER_JOBS.length && representedCell >= limit) {
-        jobIndex += 1;
-        const job = WORKER_JOBS[jobIndex];
-        if (job) limit += state.jobs[job];
-      }
       const cell = painted[index]!;
       drawSprite(pixel, CELL_SPRITES[cell.job as keyof typeof CELL_SPRITES], cell.x, cell.y);
     }

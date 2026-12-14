@@ -1,39 +1,42 @@
 import { discard, feed, setHydration } from "../core/actions";
 import { awayCapSeconds, observeTime, type AwaySummary } from "../core/away";
 import { bake, quoteBake } from "../core/bake";
-import { bakerySlotLimit, loafBonuses, moveLoaf, sellLoaf } from "../core/bakery";
+import { bakeryDailyFactor, bakeryFactor, bakeryJobFactor, bakeryKeepsakeSlots, bakerySlotLimit, loafBonuses, moveLoaf, sellLoaf, setFestivalMode } from "../core/bakery";
 import { nextGoal } from "../core/goal";
-import { buildingPrices, buy, buyMax } from "../core/buildings";
+import { buildingPrices, buy, buyMax, warmSpotMultiplier } from "../core/buildings";
 import { canAfford } from "../core/cost";
 import {
-  BAKE_ELIGIBLE_SHELF, BAKERY_SIDE, BAKERY_RACK_LIMIT, BAKERY_ARRANGEMENTS, BUILDINGS, BUILDING_NAMES, DISCARD_PERCENTS, DOCTRINE_PREVIEW_TICK, GEAR_NAMES, HERITAGE, HERITAGE_NAMES, HYDRATION_SCALE, JOB_REQUIREMENTS, LOAF_KINDS, MAX_HYDRATION, MIN_HYDRATION,
-  FORAY_JARS, FORAY_RESEARCH, MONARCH_NAMES, MORALE_STRENGTH_FACTOR, PERCENT_SCALE, RESEARCH, RESEARCH_NAMES, RESOURCE_NAMES, SAVE_MAX_BYTES, SECONDS_PER_MINUTE,
-  MICROS_PER_SECOND, STARTING_CELLS, STEP_MICROS, STEP_SECONDS, VALUE_CAP, WORKER_JOBS, TRIAL_NAMES, TRIAL_OPEN_SHELF, TRIAL_TARGET_SHELF, NEGLECT_MEMORY, type HeritageName, type Job, type ResearchName, type Tab, type Trial,
+  BAKE_ELIGIBLE_SHELF, BAKE_FLAVOR_CAP, BAKERY_SIDE, BAKERY_RACK_LIMIT, BAKERY_ARRANGEMENTS, BIRTH_SUGAR, BUILDINGS, BUILDING_NAMES, CRUMB_SHOTS, DISCARD_PERCENTS, DOCTRINE_PREVIEW_TICK,
+  ENZYMER_FLOUR_PER_SECOND, FEAST_JOB_FACTOR, FERMENTER_RISE_PER_SECOND, FERMENTER_SUGAR_PER_SECOND, GEAR_NAMES, GROWTH_RATE, HERITAGE, HERITAGE_NAMES, HYDRATION_SCALE, JOB_REQUIREMENTS,
+  LOAF_KINDS, MAX_HYDRATION, MILLER_FLOUR_PER_SECOND, MIN_HYDRATION, FORAY_JARS, FORAY_RESEARCH, MONARCH_NAMES, MORALE_STRENGTH_FACTOR, PERCENT_SCALE, PONDERER_MURMURS_PER_SECOND,
+  RAISIN_BOOST_FACTOR, RESEARCH, RESEARCH_NAMES, RESOURCE_NAMES, SAVE_MAX_BYTES, SECONDS_PER_MINUTE, SOURER_SUGAR_PER_SECOND, SOURER_TANG_PER_SECOND, MICROS_PER_SECOND, STARTING_CELLS,
+  STEP_MICROS, STEP_SECONDS, STRAIN_SHELF_LIMIT, TANG_HYDRATION_BASE, VALUE_CAP, WORKER_JOBS, TRIAL_NAMES, TRIAL_OPEN_SHELF, TRIAL_REWARDS, TRIAL_RULES, TRIAL_TARGET_SHELF, NEGLECT_MEMORY,
+  type CrumbShotId, type HeritageName, type Job, type ResearchName, type Tab, type Trial, type WorkerJob,
 } from "../core/data";
-import { projectedDoctrine } from "../core/doctrine";
+import { doctrineFactor, projectedDoctrine } from "../core/doctrine";
 import { formatAmount, formatCost, type NumberStyle } from "../core/format";
 import { buyGear, clearedShelf, forayCost, gearCost, mayBake, mayOverrideMorale, mayStartForay,
   moraleAllows, overrideMorale, proposedSquad, startForay } from "../core/fridge";
 import { buyHeritage, heritageBonus, heritageCost, heritageUnlocked, retainedResearch } from "../core/heritage";
 import { assign, idleCells } from "../core/jobs";
 import { claimRaisin } from "../core/raisins";
-import { buyResearch, buyTreatise, hasResearch, researchCost, treatiseCost, treatisesUnlocked } from "../core/research";
+import { buyResearch, buyTreatise, hasResearch, researchCost, researchMultiplier, treatiseCost, treatiseMultiplier, treatisesUnlocked } from "../core/research";
 import { isShown, unlockedTrials, visibleTabs } from "../core/reveal";
 import { exportText, importText, serialise } from "../core/save";
-import type { GameState, ResourceName } from "../core/state";
+import { committedGuards, newGame, workerCount, type GameState, type ResourceName, type Strain } from "../core/state";
+import { activeStrainLimit, moveStrain, rerollStrain, scrapStrain, strainFactor, strainRerollCost, strainSporeValue } from "../core/strains";
 import { bakeAdvisor, latestSplit } from "../core/splits";
 import { mayStartFeast, startFeast } from "../core/culture";
 import { abandonTrial, canStartTrial } from "../core/trials";
 import { helpersUnlocked, setAutomationEnabled, setBakeShelf, setJobRatio, type AutomationHelper } from "../core/automation";
 import { step } from "../core/step";
-import { chroniclePageCount, latestEarnedShot } from "../core/milestones";
-import { claimDailyFlour, dailyKind, observeDailyFlour } from "../core/daily";
+import { chroniclePageCount, crumbShotFactor, latestEarnedShot } from "../core/milestones";
+import { claimDailyFlour, dailyFactor, dailyKind, observeDailyFlour } from "../core/daily";
 import { AWAY_GAP_SECONDS, DAILY_FLOUR, UTC_DAY_MS, MILLISECONDS_PER_SECOND } from "../core/data";
-import { bakeryDailyFactor } from "../core/bakery";
 import type { Access } from "./progress";
 import { fridgeEncounter, JAR_HEIGHT, JAR_WIDTH, jarTimeline, makeJarPainter, paintedCells } from "./scene";
-import { appearanceLabels, buildingBenefits, cellThoughtLines, heritageEffectLabels, jobDescriptions, jobLabels, researchBenefits,
-  resourceLabels, resourceSources, tabLabels, text, crumbShotText, chroniclePageText } from "./text";
+import { appearanceLabels, bakeryArrangementInfo, buildingBenefits, cellThoughtLines, heritageEffectLabels, jobDescriptions, jobLabels, panelIntros, researchBenefits,
+  resourceLabels, resourceSources, strainBonusLabels, tabLabels, text, crumbShotText, chroniclePageText } from "./text";
 
 export type Appearance = keyof typeof appearanceLabels;
 
@@ -55,6 +58,10 @@ interface GameOptions {
   now: () => number;
   appearance?: Appearance;
   saveAppearance?: (appearance: Appearance) => void;
+  numberStyle?: NumberStyle;
+  saveNumberStyle?: (style: NumberStyle) => void;
+  nextSeed?: () => number;
+  resetProgress?: (state: GameState) => Promise<boolean>;
   sceneMode?: () => { hidden: boolean; reduced: boolean };
   manageProgress?: boolean;
   takeOver?: () => Promise<boolean>;
@@ -85,15 +92,81 @@ function selectField<T extends string>(label: string, values: Record<T, string>,
   return field;
 }
 
+function liveRates(state: GameState, nowMs: number) {
+  const dailyActive = Math.floor(nowMs / UTC_DAY_MS) === state.daily.activatedDay;
+  const hotSpeed = state.activeTrial === "Hot Kitchen" ? TRIAL_RULES.hotSpeed : 1;
+  const feasting = state.feast.remainingTicks > 0;
+  const warmth = Math.min(VALUE_CAP, warmSpotMultiplier(state) * researchMultiplier(state, "Stretch and Fold"));
+  const outputBonus = Math.min(VALUE_CAP, treatiseMultiplier(state) * doctrineFactor(state, "jobs") * (feasting ? FEAST_JOB_FACTOR : 1) * bakeryJobFactor(state));
+  const boost = (job: WorkerJob) => state.minute.boost?.job === job ? RAISIN_BOOST_FACTOR : 1;
+
+  const mill = 1 + state.buildings["Bran Mill"] * BUILDINGS["Bran Mill"].effect.value;
+  const millerFlour = state.jobs.miller * MILLER_FLOUR_PER_SECOND * warmth * mill * outputBonus
+    * doctrineFactor(state, "flour") * (1 + heritageBonus(state, "Appetite")) * strainFactor(state, "flour")
+    * bakeryFactor(state, "flour") * crumbShotFactor(state) * boost("miller") * dailyFactor(state, "flour", dailyActive)
+    * (state.activeTrial === "Whole Grain" ? TRIAL_RULES.wholeFlour : 1) * hotSpeed;
+
+  const archive = 1 + state.buildings.Archive * BUILDINGS.Archive.effect.value;
+  const pondererMurmurs = state.activeTrial === "Neglect" ? 0
+    : state.jobs.ponderer * PONDERER_MURMURS_PER_SECOND * warmth * archive * outputBonus
+      * doctrineFactor(state, "murmurs") * (1 + heritageBonus(state, "Insight")) * bakeryFactor(state, "murmurs")
+      * dailyFactor(state, "murmurs", dailyActive) * boost("ponderer") * hotSpeed;
+
+  const enzymerDemand = state.jobs.enzymer * ENZYMER_FLOUR_PER_SECOND * warmth * hotSpeed;
+  const enzymerFlour = state.resources.flour > 0 ? enzymerDemand : Math.min(millerFlour, enzymerDemand);
+  const enzymerSugar = enzymerFlour * outputBonus * strainFactor(state, "sugar") * bakeryFactor(state, "sugar")
+    * boost("enzymer") * dailyFactor(state, "sugar", dailyActive)
+    * (state.activeTrial === "Whole Grain" ? TRIAL_RULES.wholeEnzymer : 1)
+    * (state.permanent.trialsWon.includes("Whole Grain") ? TRIAL_REWARDS.enzymer : 1);
+
+  const growthMult = state.hydration * doctrineFactor(state, "growth") * (1 + heritageBonus(state, "Vigor"))
+    * strainFactor(state, "growth") * bakeryFactor(state, "growth") * dailyFactor(state, "growth", dailyActive)
+    * (state.activeTrial === "Salt" ? TRIAL_RULES.saltGrowth : 1);
+  const room = Math.max(0, state.housing - state.cells);
+  const potentialCells = room > 0 ? idleCells(state) * GROWTH_RATE * growthMult * hotSpeed : 0;
+  const growthSugar = potentialCells * BIRTH_SUGAR;
+  const fermenterSugar = state.jobs.fermenter * FERMENTER_SUGAR_PER_SECOND * warmth * hotSpeed;
+  const sourerSugar = state.jobs.sourer * SOURER_SUGAR_PER_SECOND * warmth * hotSpeed;
+  const totalSugarDemand = growthSugar + fermenterSugar + sourerSugar;
+  const sugarAvailable = state.resources.sugar > 0 ? totalSugarDemand : Math.min(enzymerSugar, totalSugarDemand);
+  const share = totalSugarDemand > 0 ? Math.min(1, sugarAvailable / totalSugarDemand) : 0;
+
+  const cells = potentialCells * share;
+  const flour = millerFlour - enzymerFlour;
+  const sugar = enzymerSugar - totalSugarDemand * share;
+  const rise = fermenterSugar * share * (FERMENTER_RISE_PER_SECOND / FERMENTER_SUGAR_PER_SECOND)
+    * state.hydration * outputBonus * strainFactor(state, "rise") * bakeryFactor(state, "rise")
+    * dailyFactor(state, "rise", dailyActive) * boost("fermenter");
+  const tang = sourerSugar * share * (TANG_HYDRATION_BASE - state.hydration) * outputBonus
+    * doctrineFactor(state, "tang") * strainFactor(state, "tang") * boost("sourer")
+    * dailyFactor(state, "tang", dailyActive) * (state.permanent.trialsWon.includes("Hot Kitchen") ? TRIAL_REWARDS.sourer : 1);
+
+  return { cells, flour, sugar, rise, tang, murmurs: pondererMurmurs, enzymerFlour, enzymerSugar, fermenterSugar, sourerSugar };
+}
+
+function guideStepText(state: GameState): string {
+  if (!isShown(state, "Work")) return text.guideSteps.feed;
+  if (!hasResearch(state, "Diastase") && state.resources.murmurs < RESEARCH.Diastase.cost.amount) return text.guideSteps.ponderers;
+  if (!hasResearch(state, "Diastase")) return text.guideSteps.diastase;
+  if (!hasResearch(state, "Fermentation")) return text.guideSteps.fermentation;
+  if (state.buildings.Bubble === 0 && !hasResearch(state, "Acid Wall")) return text.guideSteps.bubble;
+  if (!hasResearch(state, "Acid Wall")) return text.guideSteps.acidWall;
+  if (clearedShelf(state.fridge) < BAKE_ELIGIBLE_SHELF) return text.guideSteps.fridge;
+  if (state.permanent.bakes === 0) return text.guideSteps.bake;
+  return text.guideSteps.explore;
+}
+
 export function mountGame(root: HTMLElement, options: GameOptions) {
   let state = options.state;
   let selected: Tab = "Jar";
   let appearance = options.appearance ?? "system";
-  let style: NumberStyle = "suffix";
+  let style: NumberStyle = options.numberStyle ?? "suffix";
   let lastFeed = Math.max(0, state.feedTimes.at(-1) ?? 0);
   let panelKey = "";
   let tabsKey = "";
   let sceneKey = "";
+  let guideHidden = false;
+  let dismissedShot: CrumbShotId | null = null;
   let selectedCell: { id: number; job: string } | null = null;
   let paintedHitCells: { id: number; job: string; x: number; y: number }[] = [];
   let selectPaintedCell: (event: MouseEvent) => void = () => {};
@@ -111,7 +184,14 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
   canvas.width = JAR_WIDTH;
   canvas.height = JAR_HEIGHT;
   canvas.setAttribute("aria-hidden", "true");
-  scene.append(canvas);
+  const sceneCaptionWrap = element("div", undefined, "reading-wrap");
+  const sceneCaption = element("p", undefined, "scene-caption");
+  sceneCaption.tabIndex = 0;
+  const sceneCaptionExact = element("span", undefined, "exact");
+  sceneCaptionExact.id = "scene-caption-exact";
+  sceneCaption.setAttribute("aria-describedby", sceneCaptionExact.id);
+  sceneCaptionWrap.append(sceneCaption, sceneCaptionExact);
+  scene.append(canvas, sceneCaptionWrap);
   const paintJar = makeJarPainter(canvas);
   const timeline = paintJar ? jarTimeline(paintJar) : null;
   if (!paintJar) {
@@ -129,6 +209,35 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
   });
   if (timeline) scene.append(monarchDialogue, skipRising);
   const controls = element("div", undefined, "game-controls");
+  const hudBar = element("div", undefined, "hud-bar");
+  const hudMetrics = element("div", undefined, "hud-metrics");
+  const hudGoalRow = element("div", undefined, "hud-goal-row");
+  const hudGoalText = element("p", undefined, "hud-goal-text");
+  const showGuideBtn = element("button", text.showGuide, "guide-toggle");
+  showGuideBtn.type = "button";
+  showGuideBtn.addEventListener("click", () => {
+    guideHidden = false;
+    render();
+    hideGuideBtn.focus();
+  });
+  hudGoalRow.append(hudGoalText, showGuideBtn);
+  const hudGoalProgress = element("progress");
+  hudGoalProgress.setAttribute("aria-label", text.hudGoalProgressLabel);
+  hudBar.append(hudMetrics, hudGoalRow, hudGoalProgress);
+  const guideCard = element("section", undefined, "guide-card");
+  const guideHeader = element("div", undefined, "guide-header");
+  const guideTitle = element("p", text.guideTitle, "guide-title");
+  const hideGuideBtn = element("button", text.hideGuide, "guide-toggle");
+  hideGuideBtn.type = "button";
+  hideGuideBtn.addEventListener("click", () => {
+    guideHidden = true;
+    render();
+    showGuideBtn.focus();
+  });
+  guideHeader.append(guideTitle, hideGuideBtn);
+  const guidePremise = element("p", text.guidePremise, "guide-premise");
+  const guideStep = element("p", undefined, "guide-step");
+  guideCard.append(guideHeader, guidePremise, guideStep);
   const returnCard = element("section", undefined, "return-card");
   const returnTitle = element("h2", text.returnTitle);
   returnTitle.id = "away-title";
@@ -143,6 +252,22 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
     tabs.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
   });
   returnCard.append(returnTitle, returnMetrics, dismiss);
+  let festivalDismissed = false;
+  const festivalCard = element("section", undefined, "festival-card");
+  const festivalTitle = element("h2", text.festivalTitle);
+  festivalTitle.id = "festival-title";
+  festivalCard.setAttribute("aria-labelledby", festivalTitle.id);
+  const festivalStory = element("p", text.festivalStory);
+  const festivalPage = element("blockquote", chroniclePageText["harvest-festival"]);
+  const festivalCredits = element("p", text.festivalCredits, "detail");
+  const dismissFestival = element("button", text.festivalContinue);
+  dismissFestival.type = "button";
+  dismissFestival.addEventListener("click", () => {
+    festivalDismissed = true;
+    festivalCard.remove();
+    tabs.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
+  });
+  festivalCard.append(festivalTitle, festivalStory, festivalPage, festivalCredits, dismissFestival);
   const tabs = element("div", undefined, "tabs");
   tabs.setAttribute("role", "tablist");
   tabs.setAttribute("aria-label", text.navigation);
@@ -159,11 +284,19 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
   awardLink.href = "#earned-crumb-shots";
   awardLink.addEventListener("click", event => {
     event.preventDefault();
+    status.textContent = "";
     selected = "Crumb Shots";
     render();
     panel.querySelector<HTMLElement>("#earned-crumb-shots")?.focus();
   });
-  award.append(awardMessage, awardLink);
+  const dismissAward = element("button", text.dismissShot);
+  dismissAward.type = "button";
+  dismissAward.addEventListener("click", () => {
+    dismissedShot = latestEarnedShot(state);
+    render();
+    tabs.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
+  });
+  award.append(awardMessage, awardLink, dismissAward);
   warning.setAttribute("role", "status");
   warning.setAttribute("aria-label", text.save);
   const accessNotice = element("p", undefined, "access-notice");
@@ -172,7 +305,7 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
   takeOver.type = "button";
   takeOver.addEventListener("click", () => act(async () => await options.takeOver?.() ? text.activeHere : text.unavailableWriter));
   accessNotice.append(accessText, takeOver);
-  controls.append(accessNotice, tabs, panel, status, award, warning);
+  controls.append(accessNotice, hudBar, guideCard, tabs, panel, award, warning);
   layout.append(scene, controls);
   root.replaceChildren(heading, layout);
 
@@ -248,6 +381,29 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
     metric(list, resourceLabels[resource], () => state.resources[resource], resourceSources[resource]);
   }
 
+  let exactCounter = 0;
+  function exactReading(parent: HTMLElement, valueText: string, exactText: string) {
+    let wrap = parent.querySelector<HTMLElement>(".reading-wrap");
+    let reading: HTMLOutputElement;
+    let tip: HTMLElement;
+    if (!wrap) {
+      wrap = element("span", undefined, "reading-wrap");
+      reading = element("output", undefined, "reading");
+      reading.tabIndex = 0;
+      tip = element("span", undefined, "exact");
+      tip.id = `exact-reading-${exactCounter += 1}`;
+      reading.setAttribute("aria-describedby", tip.id);
+      wrap.append(reading, tip);
+      parent.replaceChildren(wrap);
+    } else {
+      reading = wrap.querySelector<HTMLOutputElement>(".reading")!;
+      tip = wrap.querySelector<HTMLElement>(".exact")!;
+    }
+    reading.textContent = valueText;
+    tip.textContent = exactText;
+    reading.title = exactText;
+  }
+
   function showReturn(summary: AwaySummary) {
     latestReturn = summary;
     if (!returnCard.isConnected) tabs.before(returnCard);
@@ -274,6 +430,7 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
   }
 
   function jarPanel() {
+    panel.append(element("p", panelIntros.Jar, "detail panel-intro"));
     const stats = element("dl", undefined, "metrics");
     resourceMetric(stats, "flour");
     metric(stats, text.cells, () => state.cells, text.cellsSource);
@@ -285,11 +442,13 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
     if (hasResearch(state, "Symbiosis")) resourceMetric(stats, "tang");
 
     const feedButton = button(text.feed, () => {
+      if (state.activeTrial === "Neglect") return text.neglectFeedDisabled;
       const before = state.resources.flour;
       lastFeed = Math.max(lastFeed, options.now());
       if (!feed(state, lastFeed)) return before >= state.flourCap ? text.full : text.feedWait;
       return text.fed(amount(state.resources.flour - before));
     }, true);
+    const neglectFeedNote = element("p", text.neglectFeedDisabled, "detail notice-warn");
     const goal = element("p", undefined, "detail goal-line");
     const goalReading = element("output", undefined, "reading");
     goalReading.id = "jar-goal";
@@ -393,11 +552,13 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
       }
       raisinWaiting.hidden = raisinClaim.hidden = !state.minute.raisin.pending;
       firstFeed.hidden = state.tallies.devotion === 0;
+      feedButton.disabled = !canPlay() || state.activeTrial === "Neglect";
+      neglectFeedNote.hidden = state.activeTrial !== "Neglect";
       beliefs.hidden = state.ticks < DOCTRINE_PREVIEW_TICK;
       beliefs.textContent = beliefs.hidden ? "" : state.doctrine
         ? text.doctrineSettled(state.doctrine) : text.doctrinePreview(projectedDoctrine(state));
     });
-    panel.append(stats, feedButton, dailyStatus, dailyUse, feastStatus, feastButton, goal, raisinWaiting, raisinClaim, firstFeed, beliefs,
+    panel.append(stats, feedButton, neglectFeedNote, dailyStatus, dailyUse, feastStatus, feastButton, goal, raisinWaiting, raisinClaim, firstFeed, beliefs,
       thought, hearCell, thoughtHint);
   }
 
@@ -412,29 +573,82 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
     input.step = "1";
     label.htmlFor = input.id = `job-${job}`;
     const description = element("p", jobDescriptions[job], "detail");
+    const summary = element("p", undefined, "detail");
     const controls = element("div", undefined, "item-controls");
     input.setAttribute("aria-label", jobLabels[job]);
+    let dirty = false;
+    input.addEventListener("input", () => { dirty = true; });
+    const currentAssigned = () => job === "guard" ? state.guardTarget : state.jobs[job];
+    const maxAssignable = () => {
+      if (job === "guard") return Math.max(0, Math.floor(state.cells - workerCount(state)));
+      const otherWorkers = workerCount(state) - state.jobs[job];
+      return Math.max(0, Math.floor(state.cells - committedGuards(state)) - otherWorkers);
+    };
     const apply = () => {
+      dirty = false;
       if (input.value !== "" && assign(state, job, input.valueAsNumber)) return text.assigned(jobLabels[job]);
-      return text.assignmentRefused;
+      return state.activeTrial === "Neglect" && job === "ponderer" ? text.neglectPondererBlocked : text.assignmentRefused;
+    };
+    const stepAssign = (targetCount: number) => {
+      dirty = false;
+      if (assign(state, job, targetCount)) {
+        input.value = String(targetCount);
+        return text.assigned(jobLabels[job]);
+      }
+      return state.activeTrial === "Neglect" && job === "ponderer" ? text.neglectPondererBlocked : text.assignmentRefused;
     };
     input.addEventListener("keydown", event => {
       if (event.key === "Enter" && canPlay()) act(apply);
     });
-    controls.append(input, button(text.assign(jobLabels[job]), apply));
+    const minusBtn = button("−", () => stepAssign(Math.max(0, currentAssigned() - 1)));
+    minusBtn.classList.add("job-step");
+    minusBtn.setAttribute("aria-label", text.removeOneJob(jobLabels[job]));
+    const plusBtn = button("+", () => stepAssign(currentAssigned() + 1));
+    plusBtn.classList.add("job-step");
+    plusBtn.setAttribute("aria-label", text.addOneJob(jobLabels[job]));
+    const maxBtn = button("Max", () => stepAssign(maxAssignable()));
+    maxBtn.classList.add("job-step");
+    maxBtn.setAttribute("aria-label", text.assignMaxJob(jobLabels[job]));
+    controls.append(minusBtn, input, plusBtn, maxBtn, button(text.assign(jobLabels[job]), apply));
     watch(() => {
-      input.disabled = !canPlay();
-      if (document.activeElement !== input) input.value = String(job === "guard" ? state.guardTarget : state.jobs[job]);
+      const current = currentAssigned();
+      const maxCount = maxAssignable();
+      const neglectBlocked = job === "ponderer" && state.activeTrial === "Neglect";
+      input.disabled = !canPlay() || neglectBlocked;
+      minusBtn.disabled = !canPlay() || current <= 0;
+      plusBtn.disabled = !canPlay() || neglectBlocked || (job !== "guard" && idleCells(state) < 1);
+      maxBtn.disabled = !canPlay() || neglectBlocked || maxCount === current;
+      if (!dirty && document.activeElement !== input) input.value = String(job === "guard" ? state.guardTarget : state.jobs[job]);
+      const rates = liveRates(state, options.now());
+      if (job === "guard") {
+        summary.textContent = text.guardAssignedSummary(amount(state.guardTarget), amount(committedGuards(state)));
+      } else if (job === "miller") {
+        const flourGain = rates.flour + rates.enzymerFlour;
+        summary.textContent = text.jobAssignedRate(amount(current), `+${detailedAmount(flourGain)} ${resourceLabels.flour}/s`);
+      } else if (job === "ponderer") {
+        summary.textContent = neglectBlocked
+          ? text.neglectPondererBlocked
+          : text.jobAssignedRate(amount(current), `+${detailedAmount(rates.murmurs)} ${resourceLabels.murmurs}/s`);
+      } else if (job === "enzymer") {
+        summary.textContent = text.jobAssignedRate(amount(current), `−${detailedAmount(rates.enzymerFlour)} ${resourceLabels.flour}/s → +${detailedAmount(rates.enzymerSugar)} ${resourceLabels.sugar}/s`);
+      } else if (job === "fermenter") {
+        summary.textContent = text.jobAssignedRate(amount(current), `−${detailedAmount(rates.fermenterSugar)} ${resourceLabels.sugar}/s → +${detailedAmount(rates.rise)} ${resourceLabels.rise}/s`);
+      } else {
+        summary.textContent = text.jobAssignedRate(amount(current), `−${detailedAmount(rates.sourerSugar)} ${resourceLabels.sugar}/s → +${detailedAmount(rates.tang)} ${resourceLabels.tang}/s`);
+      }
     });
-    row.append(label, description, controls);
+    row.append(label, description, summary, controls);
     return row;
   }
 
   function workPanel() {
+    panel.append(element("p", panelIntros.Work, "detail panel-intro"));
     const stats = element("dl", undefined, "metrics");
     metric(stats, text.idle, () => idleCells(state), text.idleSource);
     if (hasResearch(state, "Fermentation")) resourceMetric(stats, "crackers");
-    panel.append(stats);
+    const housingNotice = element("p", text.housingFull, "detail notice-warn");
+    watch(() => { housingNotice.hidden = state.cells < state.housing; });
+    panel.append(stats, housingNotice);
     const jobs: readonly Job[] = [...WORKER_JOBS, "guard"];
     for (const job of jobs) {
       const permission = JOB_REQUIREMENTS[job];
@@ -445,6 +659,7 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
       const field = element("label", text.hydration, "setting");
       const slider = element("input");
       slider.type = "range";
+      slider.setAttribute("aria-label", text.hydration);
       slider.min = String(MIN_HYDRATION * PERCENT_SCALE);
       slider.max = String(MAX_HYDRATION * PERCENT_SCALE);
       slider.step = String(PERCENT_SCALE / HYDRATION_SCALE);
@@ -455,8 +670,11 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
       });
       watch(() => {
         slider.disabled = !canPlay();
-        slider.value = String(Math.round(state.hydration * PERCENT_SCALE));
-        value.textContent = `${slider.value}%`;
+        if (document.activeElement !== slider) slider.value = String(Math.round(state.hydration * PERCENT_SCALE));
+        const percent = String(Math.round(state.hydration * PERCENT_SCALE));
+        const growthMult = state.hydration.toFixed(1);
+        const tangMult = (TANG_HYDRATION_BASE - state.hydration).toFixed(1);
+        value.textContent = text.hydrationReadout(percent, growthMult, tangMult);
       });
       field.append(slider, value);
       panel.append(field, element("p", text.hydrationHint, "detail"));
@@ -472,6 +690,7 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
   }
 
   function buildPanel() {
+    panel.append(element("p", panelIntros.Build, "detail panel-intro"));
     const stats = element("dl", undefined, "metrics");
     resourceMetric(stats, "rise");
     if (hasResearch(state, "Symbiosis")) resourceMetric(stats, "tang");
@@ -501,9 +720,15 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
   }
 
   function murmursPanel() {
+    panel.append(element("p", panelIntros.Murmurs, "detail panel-intro"));
     const stats = element("dl", undefined, "metrics");
     resourceMetric(stats, "murmurs");
     panel.append(stats);
+    const availableList = element("div");
+    const completedDetails = element("details", undefined, "completed-research");
+    const completedSummary = element("summary");
+    completedDetails.append(completedSummary);
+    let completedCount = 0;
     for (const name of RESEARCH_NAMES) {
       const { requires } = RESEARCH[name];
       if (requires && !hasResearch(state, requires)) continue;
@@ -518,7 +743,17 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
         control.disabled = own || !canAfford(state.resources[cost.resource], cost.amount);
       });
       row.append(control, element("p", researchBenefits[name]), price);
-      panel.append(row);
+      if (own) {
+        completedCount += 1;
+        completedDetails.append(row);
+      } else {
+        availableList.append(row);
+      }
+    }
+    panel.append(availableList);
+    if (completedCount > 0) {
+      completedSummary.textContent = text.completedResearchSummary(completedCount);
+      panel.append(completedDetails);
     }
     if (treatisesUnlocked(state)) {
       const control = button(text.treatise, () => buyTreatise(state) ? text.treatiseBought : text.insufficient);
@@ -534,6 +769,7 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
   }
 
   function settingsPanel() {
+    panel.append(element("p", panelIntros.Settings, "detail panel-intro"));
     panel.append(selectField(text.appearance, appearanceLabels, appearance, choice => {
       appearance = choice;
       root.dataset.theme = choice;
@@ -547,6 +783,11 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
     panel.append(selectField(text.numbers, { suffix: text.suffix, scientific: text.scientific }, style, choice => {
       style = choice;
       if (latestReturn) showReturn(latestReturn);
+      try {
+        options.saveNumberStyle?.(choice);
+      } catch {
+        status.textContent = text.numberStyleNotSaved;
+      }
       render();
     }));
     const automation = element("fieldset", undefined, "automation-settings");
@@ -565,6 +806,49 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
       automation.append(label);
     }
     const helperStatus = element("p", undefined, "detail");
+    const ratios = element("fieldset");
+    ratios.append(element("legend", text.jobRatios));
+    const ratioInputs = new Map<typeof WORKER_JOBS[number], HTMLInputElement>();
+    const ratioDirty = new Map<typeof WORKER_JOBS[number], boolean>();
+    for (const job of WORKER_JOBS) {
+      const label = element("label", jobLabels[job], "setting");
+      const input = element("input");
+      input.type = "number"; input.min = "0"; input.max = "1000000"; input.step = "1"; input.inputMode = "numeric";
+      input.setAttribute("aria-label", text.jobRatio(jobLabels[job]));
+      input.addEventListener("input", () => { ratioDirty.set(job, true); });
+      input.addEventListener("change", () => {
+        ratioDirty.set(job, false);
+        const value = input.valueAsNumber;
+        if (!canPlay() || !setJobRatio(state, job, value)) {
+          input.value = String(state.automation.ratios[job]);
+          status.textContent = canPlay() ? text.invalidRatio : text.readOnly;
+        } else {
+          status.textContent = text.ratioUpdated(jobLabels[job]);
+        }
+      });
+      label.append(input); ratioInputs.set(job, input); ratios.append(label);
+      watch(() => {
+        if (!ratioDirty.get(job) && document.activeElement !== input) {
+          input.value = String(state.automation.ratios[job]);
+        }
+      });
+    }
+    const timer = element("label", text.bakeAtShelf, "setting");
+    const bakeShelf = element("input");
+    bakeShelf.type = "number"; bakeShelf.min = String(BAKE_ELIGIBLE_SHELF); bakeShelf.max = "2000"; bakeShelf.step = "1";
+    bakeShelf.setAttribute("aria-label", text.bakeAtShelf);
+    let bakeShelfDirty = false;
+    bakeShelf.addEventListener("input", () => { bakeShelfDirty = true; });
+    bakeShelf.addEventListener("change", () => {
+      bakeShelfDirty = false;
+      if (!canPlay() || !setBakeShelf(state, bakeShelf.valueAsNumber)) {
+        bakeShelf.value = String(state.automation.bakeShelf);
+        status.textContent = canPlay() ? text.invalidBakeShelf(BAKE_ELIGIBLE_SHELF) : text.readOnly;
+      } else {
+        status.textContent = text.bakeShelfUpdated(state.automation.bakeShelf);
+      }
+    });
+    timer.append(bakeShelf);
     watch(() => {
       const unlocked = helpersUnlocked(state);
       for (const helper of Object.keys(helperNames) as AutomationHelper[]) {
@@ -572,7 +856,9 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
         input.checked = state.automation[helper];
         input.disabled = !canPlay() || !unlocked[helper];
       }
-      bakeShelf.value = String(state.automation.bakeShelf);
+      if (!bakeShelfDirty && document.activeElement !== bakeShelf) {
+        bakeShelf.value = String(state.automation.bakeShelf);
+      }
       helperStatus.textContent = ["ratioKeeper", "buildersHand", "steward", "bakersTimer"].map(helper =>
         unlocked[helper as AutomationHelper] ? "" : text.helperLocked(helperNames[helper as AutomationHelper])).filter(Boolean).join(" ");
       ratios.hidden = !unlocked.ratioKeeper;
@@ -580,30 +866,6 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
       for (const input of ratioInputs.values()) input.disabled = !canPlay() || !unlocked.ratioKeeper;
       bakeShelf.disabled = !canPlay() || !unlocked.bakersTimer;
     });
-    const ratios = element("fieldset");
-    ratios.append(element("legend", text.jobRatios));
-    const ratioInputs = new Map<typeof WORKER_JOBS[number], HTMLInputElement>();
-    for (const job of WORKER_JOBS) {
-      const label = element("label", jobLabels[job], "setting");
-      const input = element("input");
-      input.type = "number"; input.min = "0"; input.max = "1000000"; input.step = "1"; input.inputMode = "numeric";
-      input.setAttribute("aria-label", text.jobRatio(jobLabels[job]));
-      input.addEventListener("change", () => {
-        const value = input.valueAsNumber;
-        if (!canPlay() || !setJobRatio(state, job, value)) input.value = String(state.automation.ratios[job]);
-      });
-      label.append(input); ratioInputs.set(job, input); ratios.append(label);
-      watch(() => { input.value = String(state.automation.ratios[job]); });
-    }
-    const timer = element("label", text.bakeAtShelf, "setting");
-    const bakeShelf = element("input");
-    bakeShelf.type = "number"; bakeShelf.min = String(BAKE_ELIGIBLE_SHELF); bakeShelf.max = "2000"; bakeShelf.step = "1";
-    bakeShelf.setAttribute("aria-label", text.bakeAtShelf);
-    bakeShelf.addEventListener("change", () => {
-      if (!canPlay() || !setBakeShelf(state, bakeShelf.valueAsNumber)) bakeShelf.value = String(state.automation.bakeShelf);
-    });
-    timer.append(bakeShelf);
-    watch(() => { bakeShelf.value = String(state.automation.bakeShelf); });
     automation.append(helperStatus, ratios, timer);
     panel.append(automation);
     const saveField = element("label", text.save, "setting");
@@ -651,11 +913,65 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
       act(async () => file.size > SAVE_MAX_BYTES ? text.fileTooLarge : openSave(await file.text()));
     });
     uploadLabel.append(upload);
-    panel.append(element("p", text.saveHint), saveField, saveActions, uploadLabel, backupNote);
+    let confirmingReset = false;
+    const resetActions = element("div", undefined, "danger-actions");
+    const resetWarning = element("p", text.hardResetWarning, "detail");
+    function performHardReset(): string | Promise<string> {
+      const fresh = newGame(options.nextSeed?.() ?? ((state.rng.state + 1) >>> 0 || 1));
+      confirmingReset = false;
+      if (options.resetProgress) {
+        return options.resetProgress(fresh).then(opened => {
+          if (!opened) return text.unavailableWriter;
+          lastFeed = 0;
+          autoBakeFailedBatch = null;
+          selected = "Jar";
+          render();
+          return text.hardResetDone;
+        });
+      }
+      if (!canPlay()) return text.readOnly;
+      state = fresh;
+      lastFeed = 0;
+      latestReturn = null;
+      returnCard.remove();
+      festivalDismissed = false;
+      festivalCard.remove();
+      autoBakeFailedBatch = null;
+      selected = "Jar";
+      render();
+      return text.hardResetDone;
+    }
+    const resetStart = button(text.hardReset, () => {
+      if (!confirmingReset) { confirmingReset = true; render(); return text.hardResetWarning; }
+      return performHardReset();
+    }, false, false);
+    resetStart.classList.add("danger-button");
+    const resetConfirm = button(text.confirmHardReset, performHardReset, false, false);
+    resetConfirm.classList.add("danger-button");
+    const resetCancel = button(text.cancelHardReset, () => {
+      confirmingReset = false;
+      render();
+      resetStart.focus();
+      return "";
+    }, false, false);
+    watch(() => {
+      resetStart.hidden = confirmingReset;
+      resetWarning.hidden = !confirmingReset;
+      resetConfirm.hidden = !confirmingReset;
+      resetCancel.hidden = !confirmingReset;
+    });
+    resetActions.append(resetStart, resetWarning, resetConfirm, resetCancel);
+    panel.append(element("p", text.saveHint), saveField, saveActions, uploadLabel, backupNote, resetActions);
   }
 
   function fridgePanel() {
+    panel.append(element("p", panelIntros.Fridge, "detail panel-intro"));
     const location = element("h3");
+    const festivalNote = element("p", text.festivalLocation, "detail");
+    const festivalToggle = button(text.festivalModeToggle(state.permanent.festivalMode), () => {
+      const next = !state.permanent.festivalMode;
+      return setFestivalMode(state, next) ? (next ? text.festivalModeOn : text.festivalModeOff) : text.panelUnavailable;
+    });
     const mold = element("progress");
     mold.setAttribute("aria-label", text.moldHealth);
     const moldReading = element("p", undefined, "detail");
@@ -670,6 +986,7 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
     const result = element("p");
     result.setAttribute("role", "status");
     const grudges = element("p");
+    const grudgeExplain = element("p", text.monarchGrudgeExplain, "detail");
     const split = element("p", undefined, "detail batch-split");
     const splitReading = element("output", undefined, "reading");
     splitReading.tabIndex = 0;
@@ -683,12 +1000,16 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
     forayShelf.min = "1";
     forayShelf.step = "1";
     forayShelf.value = String(Math.max(1, clearedShelf(state.fridge)));
+    forayShelf.setAttribute("aria-label", text.forayShelf);
+    let forayDirty = false;
     const forayLabel = element("label", text.forayShelf);
     forayLabel.append(forayShelf);
     const forayPrice = element("p", undefined, "detail");
-    const sendForay = button(text.startForay, () => startForay(state, forayShelf.valueAsNumber)
-      ? text.forayStarted : text.forayUnavailable);
-    forayShelf.addEventListener("input", () => render());
+    const sendForay = button(text.startForay, () => {
+      forayDirty = false;
+      return startForay(state, forayShelf.valueAsNumber) ? text.forayStarted : text.forayUnavailable;
+    });
+    forayShelf.addEventListener("input", () => { forayDirty = true; render(); });
     forayControls.append(forayLabel, sendForay, forayPrice);
     watch(() => {
       const { fridge, guardTarget } = state;
@@ -697,14 +1018,18 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
       const monarch = index === null ? undefined : MONARCH_NAMES[index];
       location.textContent = foray ? text.forayProgress(foray.shelf, foray.jar, FORAY_JARS)
         : text.placeInFridge(fridge.shelf, fridge.jar, monarch ?? text.moldKinds[enemy.kind]);
-      const dialogue = monarch && index !== null ? text.monarchQuote(monarch, text.monarchs[index]!.arrival) : "";
+      const lines = state.permanent.festivalMode ? text.festivalMonarchs : text.monarchs;
+      const dialogue = monarch && index !== null ? text.monarchQuote(monarch, lines[index]!.arrival) : "";
       if (monarchDialogue.textContent !== dialogue) monarchDialogue.textContent = dialogue;
       monarchDialogue.hidden = !dialogue || !!timeline?.isRising();
-      const outcome = monarchResult ? text.monarchQuote(MONARCH_NAMES[monarchResult.index]!, text.monarchs[monarchResult.index]![monarchResult.outcome]) : "";
+      const outcome = monarchResult ? text.monarchQuote(MONARCH_NAMES[monarchResult.index]!, lines[monarchResult.index]![monarchResult.outcome]) : "";
       if (result.textContent !== outcome) result.textContent = outcome;
       result.hidden = !outcome;
+      festivalNote.hidden = !state.permanent.festivalMode;
+      festivalToggle.hidden = !state.permanent.festivalStarted;
+      festivalToggle.textContent = text.festivalModeToggle(state.permanent.festivalMode);
       const names = MONARCH_NAMES.filter((_, index) => state.permanent.monarchGrudges[index]);
-      grudges.hidden = names.length === 0;
+      grudges.hidden = grudgeExplain.hidden = names.length === 0;
       grudges.textContent = names.length ? `${text.monarchGrudges} · ${names.join(", ")}` : "";
       const latest = latestSplit(state);
       split.hidden = latest === null;
@@ -731,12 +1056,20 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
         splitExact.textContent = "";
       }
       const cleared = clearedShelf(fridge);
-      const cost = forayCost(state, forayShelf.valueAsNumber);
       forayControls.hidden = !hasResearch(state, FORAY_RESEARCH) || foray !== null;
       forayShelf.max = String(Math.max(1, cleared));
       forayShelf.disabled = cleared === 0;
+      if (!forayDirty && document.activeElement !== forayShelf) {
+        const currentShelf = forayShelf.valueAsNumber;
+        if (!Number.isSafeInteger(currentShelf) || currentShelf < 1 || currentShelf > Math.max(1, cleared)) {
+          forayShelf.value = String(Math.max(1, cleared));
+        }
+      }
+      const cost = forayCost(state, forayShelf.valueAsNumber);
       sendForay.disabled = !mayStartForay(state, forayShelf.valueAsNumber);
-      forayPrice.textContent = cost === null ? text.forayGoal : priceText(cost, "crackers");
+      forayPrice.textContent = cost === null
+        ? (cleared === 0 ? text.forayGoal : text.forayOutOfRange(cleared))
+        : priceText(cost, "crackers");
       forayPrice.title = cost === null ? "" : `${cost} ${resourceLabels.crackers}`;
       mold.max = enemy.hp;
       mold.value = moldHp;
@@ -755,26 +1088,33 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
         squadReading.title = text.health(String(squad.hp), String(squad.maxHp));
       }
       const last = fridge.lastLoss;
+      const proposed = proposedSquad(state);
       if (moldHp === 0) fight.textContent = text.completeFridge;
       else if (squad) fight.textContent = text.squadFighting(amount(squad.guards), detailedAmount(squad.attack));
       else if (guardTarget === 0) fight.textContent = text.setGuardTarget;
       else if (fridge.restTicks > 0) fight.textContent = text.squadRecovering(amount(fridge.restTicks * STEP_SECONDS));
-      else if (last && !moraleAllows(fridge, proposedSquad(state))) {
-        fight.textContent = text.moraleBlocked(amount(Math.min(VALUE_CAP, last.attack * last.maxHp * MORALE_STRENGTH_FACTOR)));
+      else if (last && !moraleAllows(fridge, proposed)) {
+        const currentStrength = amount(proposed.attack * proposed.maxHp);
+        const requiredStrength = amount(Math.min(VALUE_CAP, last.attack * last.maxHp * MORALE_STRENGTH_FACTOR));
+        fight.textContent = text.moraleBlockedStrength(currentStrength, requiredStrength);
       } else fight.textContent = text.waitingGuards(amount(idleCells(state)), amount(guardTarget));
       fight.title = squad ? text.squadFighting(String(squad.guards), String(squad.attack)) : fight.textContent;
       march.hidden = !mayOverrideMorale(state);
       banked.hidden = fridge.bankedMother === 0;
-      banked.textContent = text.bankedMother(amount(fridge.bankedMother));
+      exactReading(
+        banked,
+        fridge.bankedMother === 0 ? "" : text.bankedMother(amount(fridge.bankedMother)),
+        fridge.bankedMother === 0 ? "" : text.exactWithSource(text.bankedMother(String(fridge.bankedMother)), text.bankedMotherSource),
+      );
       const drop = state.permanent.lastStrainDrop;
       const announcement = drop ? (drop.spores > 0 ? text.strainTurnedToSpores(drop.name, amount(drop.spores)) : text.foundStrain(drop.name)) : "";
       if (strainDrop.textContent !== announcement) strainDrop.textContent = announcement;
       strainDrop.hidden = !announcement;
     });
-    panel.append(location);
+    panel.append(location, festivalNote, festivalToggle);
     if (!timeline) panel.append(monarchDialogue);
     panel.append(mold, moldReading, squadBar, squadReading, fight, march, banked, strainDrop,
-      result, split, grudges, forayControls,
+      result, split, grudges, grudgeExplain, forayControls,
       assignmentRow("guard"), element("h3", text.gear, "combat-gear-heading"));
     for (const gear of GEAR_NAMES) {
       const item = element("div", undefined, "item");
@@ -800,8 +1140,10 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
   }
 
   function bakePanel() {
+    const intro = element("p", panelIntros.Bake, "detail panel-intro");
     const goal = element("p");
     const banked = element("p");
+    const flavorBonus = element("p", undefined, "detail");
     const quote = element("p");
     const advisor = element("p", undefined, "detail bake-advisor");
     const advisorReading = element("output", undefined, "reading");
@@ -815,51 +1157,66 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
     trialChoice.setAttribute("aria-label", text.bakeTrialChoice);
     const normalOption = element("option", text.normalBatch) as HTMLOptionElement;
     normalOption.value = "";
-    trialChoice.append(normalOption);
-    for (const trial of unlockedTrials(state)) {
-      const option = element("option", trial === "Neglect" ? text.neglectOption : trial) as HTMLOptionElement;
-      option.value = trial;
-      trialChoice.append(option);
-    }
     trialChoice.addEventListener("change", render);
     const trialDetails = element("p", undefined, "detail");
     const trialField = element("label", text.bakeTrialChoice, "setting");
     trialField.append(trialChoice);
     const memoryChoices = element("fieldset", undefined, "memory-choices");
+    const memoryLegend = element("legend", text.keepResearch);
     const memoryCount = element("p", undefined, "detail");
-    memoryChoices.append(element("legend", text.keepResearch), memoryCount);
-    for (const name of RESEARCH_NAMES.filter(name => hasResearch(state, name))) {
-      const label = element("label", undefined, "memory-option");
-      const check = element("input");
-      const hint = element("span", undefined, "detail");
-      check.type = "checkbox";
-      hint.id = `memory-${RESEARCH_NAMES.indexOf(name)}-hint`;
-      check.setAttribute("aria-describedby", hint.id);
-      const selectionFor = (checked: boolean) => {
-        const next = new Set(memory);
-        if (checked) next.add(name);
-        else next.delete(name);
-        return next;
-      };
-      check.addEventListener("change", () => {
-        const candidate = selectionFor(check.checked);
-        if (canPlay() && retainedResearch(state, [...candidate])) {
-          if (check.checked) memory.add(name);
-          else memory.delete(name);
-        }
-        render();
-      });
-      watch(() => {
-        check.checked = memory.has(name);
-        const valid = retainedResearch(state, [...selectionFor(!check.checked)]) !== null;
-        const required = RESEARCH[name].requires;
-        check.disabled = !canPlay() || !valid;
-        hint.textContent = valid ? "" : check.checked ? text.memoryNeeded
-          : required && !memory.has(required as ResearchName) ? text.needs(required) : text.memoryFull;
-      });
-      label.append(check, element("span", name));
-      memoryChoices.append(label, hint);
-    }
+    let updateMemoryChecks: (() => void)[] = [];
+    let lastResearchKey: string | null = null;
+    let lastTrialsKey: string | null = null;
+    const rebuildTrialOptions = () => {
+      const prev = trialChoice.value;
+      const unlocked = unlockedTrials(state);
+      trialChoice.replaceChildren(normalOption);
+      for (const trial of unlocked) {
+        const option = element("option", trial === "Neglect" ? text.neglectOption : trial) as HTMLOptionElement;
+        option.value = trial;
+        trialChoice.append(option);
+      }
+      trialChoice.value = unlocked.includes(prev as Trial) ? prev : "";
+    };
+    const rebuildMemoryChoices = () => {
+      for (const kept of [...memory]) {
+        if (!hasResearch(state, kept)) memory.delete(kept);
+      }
+      updateMemoryChecks = [];
+      memoryChoices.replaceChildren(memoryLegend, memoryCount);
+      for (const name of RESEARCH_NAMES.filter(name => hasResearch(state, name))) {
+        const label = element("label", undefined, "memory-option");
+        const check = element("input");
+        const hint = element("span", undefined, "detail");
+        check.type = "checkbox";
+        hint.id = `memory-${RESEARCH_NAMES.indexOf(name)}-hint`;
+        check.setAttribute("aria-describedby", hint.id);
+        const selectionFor = (checked: boolean) => {
+          const next = new Set(memory);
+          if (checked) next.add(name);
+          else next.delete(name);
+          return next;
+        };
+        check.addEventListener("change", () => {
+          const candidate = selectionFor(check.checked);
+          if (canPlay() && retainedResearch(state, [...candidate])) {
+            if (check.checked) memory.add(name);
+            else memory.delete(name);
+          }
+          render();
+        });
+        updateMemoryChecks.push(() => {
+          check.checked = memory.has(name);
+          const valid = retainedResearch(state, [...selectionFor(!check.checked)]) !== null;
+          const required = RESEARCH[name].requires;
+          check.disabled = !canPlay() || !valid;
+          hint.textContent = valid ? "" : check.checked ? text.memoryNeeded
+            : required && !memory.has(required as ResearchName) ? text.needs(required) : text.memoryFull;
+        });
+        label.append(check, element("span", name));
+        memoryChoices.append(label, hint);
+      }
+    };
     const actions = element("div", undefined, "item-controls");
     let reviewing = false;
     const review = button(text.reviewBake, () => {
@@ -892,18 +1249,39 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
     }, false, false);
     actions.append(review, confirm, cancel);
     watch(() => {
+      const nextResearchKey = state.research.join("/");
+      if (lastResearchKey !== nextResearchKey) {
+        lastResearchKey = nextResearchKey;
+        rebuildMemoryChoices();
+      }
+      const nextTrialsKey = unlockedTrials(state).join(",");
+      if (lastTrialsKey !== nextTrialsKey) {
+        lastTrialsKey = nextTrialsKey;
+        rebuildTrialOptions();
+      }
       const eligible = mayBake(state);
       goal.textContent = eligible ? text.bakeReady : text.bakeGoal(BAKE_ELIGIBLE_SHELF);
       banked.hidden = !eligible;
-      banked.textContent = eligible ? text.bankedMother(amount(state.fridge.bankedMother)) : "";
+      exactReading(
+        banked,
+        eligible ? text.bankedMother(amount(state.fridge.bankedMother)) : "",
+        eligible ? text.exactWithSource(text.bankedMother(String(state.fridge.bankedMother)), text.bankedMotherSource) : "",
+      );
       const result = quoteBake(state);
       if (!result) {
+        intro.remove();
+        flavorBonus.remove();
         quote.remove();
         advisor.remove();
+        trialField.remove();
+        trialDetails.remove();
         memoryChoices.remove();
         actions.remove();
         return;
       }
+      for (const updateCheck of updateMemoryChecks) updateCheck();
+      const flavorPercent = Math.min(state.flavor, BAKE_FLAVOR_CAP) / BAKE_FLAVOR_CAP * PERCENT_SCALE;
+      flavorBonus.textContent = text.bakeFlavorBonus(detailedAmount(flavorPercent));
       quote.textContent = text.bakeQuote(amount(result.size), result.kind, detailedAmount(result.motherClaimed));
       quote.title = text.bakeQuote(String(result.size), result.kind, String(result.motherClaimed));
       const rates = bakeAdvisor(state, result.motherClaimed);
@@ -916,12 +1294,19 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
       for (const option of Array.from(trialChoice.options)) {
         if (option.value) option.disabled = !canStartTrial(state, option.value as Trial, kept);
       }
+      if (trialChoice.value !== "" && trialChoice.selectedOptions[0]?.disabled) {
+        trialChoice.value = "";
+        status.textContent = text.neglectDeselected;
+      }
       confirm.disabled = trialChoice.value !== "" && trialChoice.selectedOptions[0]?.disabled === true;
       trialField.hidden = unlockedTrials(state).length === 0;
       const selectedTrial = trialChoice.value as Trial | "";
       trialDetails.textContent = selectedTrial ? text.trialBrief(selectedTrial, TRIAL_TARGET_SHELF[selectedTrial], selectedTrial === "Neglect" ? NEGLECT_MEMORY.join(", ") : "") : "";
       memoryCount.textContent = text.memoryCount(memory.size, limit);
-      if (!actions.isConnected) panel.append(quote, advisor, trialField, trialDetails, memoryChoices, actions);
+      if (!actions.isConnected) {
+        goal.before(intro);
+        panel.append(flavorBonus, quote, advisor, trialField, trialDetails, memoryChoices, actions);
+      }
       review.hidden = reviewing;
       confirm.hidden = cancel.hidden = !reviewing;
     });
@@ -929,8 +1314,15 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
   }
 
   function heritagePanel() {
+    panel.append(element("p", panelIntros.Heritage, "detail panel-intro"));
     const mother = element("p");
-    watch(() => { mother.textContent = text.motherBalance(detailedAmount(state.permanent.mother)); });
+    watch(() => {
+      exactReading(
+        mother,
+        text.motherBalance(detailedAmount(state.permanent.mother)),
+        text.exactWithSource(text.motherBalance(String(state.permanent.mother)), text.motherSource),
+      );
+    });
     panel.append(mother);
     function effect(name: HeritageName, level: number, exact: boolean): string {
       const format = exact ? String : detailedAmount;
@@ -963,7 +1355,9 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
         const opens = requires?.bakes ? text.heritageNeedsBakes(requires.bakes)
           : requires?.shelf ? text.heritageNeedsShelf(requires.shelf)
           : requires?.away ? text.heritageNeedsAway : text.heritageNeedsStrain;
-        cost.textContent = !unlocked ? opens : capped ? text.heritageMax : price === null ? text.outOfReach : text.heritagePrice(String(price));
+        const formattedPrice = price === null ? null : price < 1000 ? String(price) : formatCost(price, style);
+        cost.textContent = !unlocked ? opens : capped ? text.heritageMax : formattedPrice === null ? text.outOfReach : text.heritagePrice(formattedPrice);
+        cost.title = !unlocked || capped || price === null ? "" : text.heritagePrice(String(price));
         control.disabled = !unlocked || !canAfford(state.permanent.mother, price);
       });
       item.append(element("h3", name), reading, cost, control);
@@ -972,50 +1366,90 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
   }
 
   function bakeryPanel() {
+    panel.append(element("p", panelIntros.Bakery, "detail panel-intro"));
     const rack = element("p");
     const latest = element("p");
     const rackList = element("div", undefined, "bakery-rack");
     const windowGrid = element("div", undefined, "bakery-window");
     windowGrid.setAttribute("role", "group");
-    windowGrid.setAttribute("aria-label", "Bakery window, six by six");
+    windowGrid.setAttribute("aria-label", text.bakeryWindowLabel);
     const arrangementHeading = element("h3", text.bakeryArrangements);
     const arrangementList = element("ul");
     const bonusList = element("ul");
     const message = element("p", undefined, "detail");
     let selectedId: number | null = null;
+    let confirmingSale = false;
+    let bakeryKey = "";
     watch(() => {
       const loaves = state.permanent.loaves;
-      rack.textContent = text.rackCount(amount(loaves.length));
+      exactReading(
+        rack,
+        text.rackCount(amount(loaves.length)),
+        text.exactWithSource(text.rackCount(String(loaves.length)), text.rackSource),
+      );
       const loaf = loaves.at(-1);
       latest.textContent = loaf ? text.latestLoaf(loaf.kind, amount(loaf.size)) : "";
       const cards = [...loaves, ...state.permanent.bakeryWindow.map(entry => entry.loaf)];
-      if (!cards.some(item => item.id === selectedId)) selectedId = null;
-      rackList.replaceChildren(...loaves.map(item => {
-        const control = element("button", text.bakerySelect(item.id, item.kind, amount(item.size)));
-        control.setAttribute("aria-pressed", String(selectedId === item.id));
-        control.addEventListener("click", () => { selectedId = item.id; render(); });
-        return control;
-      }));
+      if (!cards.some(item => item.id === selectedId)) {
+        selectedId = null;
+        confirmingSale = false;
+      }
       const limit = bakerySlotLimit(state);
-      const placed = new Map(state.permanent.bakeryWindow.map(entry => [entry.slot, entry.loaf]));
-      windowGrid.replaceChildren(...Array.from({ length: BAKERY_SIDE ** 2 }, (_, slot) => {
-        const item = placed.get(slot);
-        const label = item ? text.bakerySlot(slot + 1, `${item.kind}, size ${amount(item.size)}`) : text.bakeryEmpty(slot + 1);
-        const control = element("button", label);
-        control.disabled = !item && (slot >= limit || selectedId === null);
-        control.title = slot >= limit ? text.bakeryLocked : item ? `${item.kind}, size ${item.size}` : "Place selected loaf here";
-        control.addEventListener("click", () => {
-          if (item) selectedId = item.id;
-          else if (selectedId !== null) {
-            if (!moveLoaf(state, selectedId, slot)) message.textContent = text.bakeryLocked;
-            else message.textContent = text.bakeryMoved;
-          }
-          render();
-        });
-        return control;
-      }));
-      arrangementList.replaceChildren(...BAKERY_ARRANGEMENTS.map(name => element("li", `${name}${state.permanent.arrangements.includes(name) ? " · completed" : " · not yet completed"}`)));
-      bonusList.replaceChildren(...loafBonuses(state).map(item => element("li", text.bakeryBonus(item.kind, String(item.percent)))));
+      const bonuses = loafBonuses(state);
+      const nextBakeryKey = JSON.stringify({
+        style,
+        playable: canPlay(),
+        selectedId,
+        limit,
+        loaves: loaves.map(item => [item.id, item.kind, item.size]),
+        window: state.permanent.bakeryWindow.map(entry => [entry.slot, entry.loaf.id, entry.loaf.kind, entry.loaf.size]),
+        arrangements: state.permanent.arrangements,
+        bonuses,
+      });
+      if (bakeryKey !== nextBakeryKey) {
+        bakeryKey = nextBakeryKey;
+        const focused = document.activeElement;
+        const focusKey = focused instanceof HTMLElement && panel.contains(focused) ? focused.dataset.bakeryFocus : undefined;
+        rackList.replaceChildren(...loaves.map(item => {
+          const control = element("button", text.bakerySelect(item.id, item.kind, amount(item.size)));
+          control.type = "button";
+          control.dataset.bakeryFocus = `loaf-${item.id}`;
+          control.setAttribute("aria-pressed", String(selectedId === item.id));
+          control.addEventListener("click", () => { selectedId = item.id; confirmingSale = false; render(); });
+          return control;
+        }));
+        const placed = new Map(state.permanent.bakeryWindow.map(entry => [entry.slot, entry.loaf]));
+        windowGrid.replaceChildren(...Array.from({ length: BAKERY_SIDE ** 2 }, (_, slot) => {
+          const item = placed.get(slot);
+          const label = item ? text.bakerySlot(slot + 1, text.bakeryLoafSize(item.kind, amount(item.size))) : text.bakeryEmpty(slot + 1);
+          const control = element("button", label);
+          control.type = "button";
+          control.dataset.bakeryFocus = `slot-${slot}`;
+          control.setAttribute("aria-pressed", String(item !== undefined && selectedId === item.id));
+          control.disabled = !item && (slot >= limit || selectedId === null);
+          control.title = slot >= limit ? text.bakeryLocked : item ? text.bakeryLoafSize(item.kind, String(item.size)) : text.bakeryPlaceHere;
+          control.addEventListener("click", () => {
+            if (item) {
+              selectedId = item.id;
+              confirmingSale = false;
+            } else if (selectedId !== null) {
+              confirmingSale = false;
+              if (!moveLoaf(state, selectedId, slot)) message.textContent = text.bakeryLocked;
+              else message.textContent = text.bakeryMoved;
+            }
+            render();
+          });
+          return control;
+        }));
+        arrangementList.replaceChildren(...BAKERY_ARRANGEMENTS.map(name =>
+          element("li", `${text.bakeryArrangement(name, state.permanent.arrangements.includes(name))}: ${bakeryArrangementInfo[name]}`)));
+        bonusList.replaceChildren(...bonuses.map(item => element("li", text.bakeryBonus(item.kind, String(item.percent)))));
+        if (focusKey) {
+          const restored = Array.from(panel.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"))
+            .find(control => control.dataset.bakeryFocus === focusKey);
+          restored?.focus();
+        }
+      }
       message.textContent = selectedId !== null && loaves.some(item => item.id === selectedId) && loaves.length >= BAKERY_RACK_LIMIT ? text.bakeryCap : message.textContent;
     });
     const move = button(text.bakeryPlace, () => {
@@ -1023,36 +1457,203 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
       const empty = Array.from(windowGrid.querySelectorAll("button")).findIndex((control, slot) => slot < bakerySlotLimit(state) && !state.permanent.bakeryWindow.some(entry => entry.slot === slot));
       if (empty < 0 || !moveLoaf(state, selectedId, empty)) return text.bakeryLocked;
       selectedId = null;
+      confirmingSale = false;
       return text.bakeryMoved;
     });
     const back = button(text.bakeryReturn, () => {
       if (selectedId === null || !moveLoaf(state, selectedId, null)) return text.bakeryCap;
       selectedId = null;
+      confirmingSale = false;
       return text.bakeryReturned;
     });
-    const sale = element("p", "Choose a loaf to sell", "detail");
-    const confirmSale = button("Confirm sale", () => {
+    const sale = element("p", text.bakeryChooseSell, "detail");
+    const saleActions = element("div", undefined, "item-controls");
+    const sellStart = button(text.bakerySellStart, () => {
+      if (selectedId === null) return text.panelUnavailable;
+      confirmingSale = true;
+      render();
+      confirmSale.focus();
+      return "";
+    }, false, false);
+    const confirmSale = button(text.bakeryConfirmSale, () => {
       if (selectedId === null) return text.panelUnavailable;
       const sold = sellLoaf(state, selectedId);
       if (!sold) return text.panelUnavailable;
       selectedId = null;
+      confirmingSale = false;
       return text.bakerySold(amount(sold.refund));
     });
+    const cancelSale = button(text.bakeryCancelSale, () => {
+      confirmingSale = false;
+      render();
+      sellStart.focus();
+      return "";
+    }, false, false);
+    saleActions.append(sellStart, confirmSale, cancelSale);
     watch(() => {
       const selectedLoaf = [...state.permanent.loaves, ...state.permanent.bakeryWindow.map(entry => entry.loaf)].find(item => item.id === selectedId);
-      sale.textContent = selectedLoaf ? text.bakerySell(selectedLoaf.kind, detailedAmount(selectedLoaf.size), detailedAmount(selectedLoaf.motherClaimed * 0.1)) : "Choose a loaf to sell";
-      confirmSale.hidden = selectedLoaf === undefined;
+      sale.textContent = selectedLoaf ? text.bakerySell(selectedLoaf.kind, detailedAmount(selectedLoaf.size), detailedAmount(selectedLoaf.motherClaimed * 0.1)) : text.bakeryChooseSell;
+      sellStart.hidden = selectedLoaf === undefined || confirmingSale;
+      confirmSale.hidden = cancelSale.hidden = selectedLoaf === undefined || !confirmingSale;
       move.disabled = selectedLoaf === undefined || state.permanent.bakeryWindow.some(entry => entry.loaf.id === selectedId);
       back.disabled = selectedLoaf === undefined || !state.permanent.bakeryWindow.some(entry => entry.loaf.id === selectedId) || state.permanent.loaves.length >= BAKERY_RACK_LIMIT;
     });
-    panel.append(rack, latest, rackList, move, back, sale, confirmSale, windowGrid, arrangementHeading, arrangementList, element("h3", "Window bonuses"), bonusList, message);
+    panel.append(rack, latest, rackList, move, back, sale, saleActions, windowGrid, arrangementHeading, arrangementList, element("h3", text.bakeryWindowBonuses), bonusList, message);
+  }
+
+  function strainsPanel() {
+    panel.append(element("p", panelIntros.Strains, "detail panel-intro"));
+    const spores = element("p");
+    const slots = element("p", undefined, "detail");
+    const activeHeading = element("h3");
+    activeHeading.tabIndex = -1;
+    const activeList = element("div", undefined, "strain-list");
+    const keepsakeHeading = element("h3");
+    const keepsakeList = element("div", undefined, "strain-list");
+    const shelfHeading = element("h3");
+    const shelfList = element("div", undefined, "strain-list");
+    function dynamicButton(label: string, action: () => string, disabled: boolean, tooltip?: string, ariaLabel?: string, focusKey?: string) {
+      const control = element("button", label);
+      control.type = "button";
+      control.disabled = !canPlay() || disabled;
+      if (!canPlay()) control.setAttribute("aria-disabled", "true");
+      if (tooltip) control.title = tooltip;
+      if (ariaLabel) control.setAttribute("aria-label", ariaLabel);
+      if (focusKey) control.dataset.focusKey = focusKey;
+      control.addEventListener("click", () => act(() => canPlay() ? action() : text.readOnly));
+      return control;
+    }
+    let lastKey = "";
+    watch(() => {
+      const activeMax = activeStrainLimit(state.permanent.bakes, state.permanent.trialsWon.includes("Contamination"));
+      const keepsakeMax = state.permanent.heritage.Lineage + bakeryKeepsakeSlots(state);
+      exactReading(
+        spores,
+        text.sporesBalance(amount(state.permanent.spores)),
+        text.exactWithSource(text.sporesBalance(String(state.permanent.spores)), text.sporesSource),
+      );
+      slots.textContent = text.strainSlots(
+        state.permanent.activeStrains.length, activeMax,
+        state.permanent.keepsakeStrains.length, keepsakeMax,
+        state.permanent.strainShelf.length, STRAIN_SHELF_LIMIT,
+      );
+      activeHeading.textContent = text.strainSectionActive(state.permanent.activeStrains.length, activeMax);
+      keepsakeHeading.textContent = text.strainSectionKeepsake(state.permanent.keepsakeStrains.length, keepsakeMax);
+      shelfHeading.textContent = text.strainSectionShelf(state.permanent.strainShelf.length, STRAIN_SHELF_LIMIT);
+      const snapshotKey = JSON.stringify({
+        style,
+        playable: canPlay(),
+        spores: state.permanent.spores,
+        activeMax,
+        keepsakeMax,
+        active: state.permanent.activeStrains,
+        keepsake: state.permanent.keepsakeStrains,
+        shelf: state.permanent.strainShelf,
+      });
+      if (snapshotKey === lastKey) return;
+      lastKey = snapshotKey;
+      const focused = document.activeElement;
+      const hadPanelFocus = focused instanceof HTMLElement && panel.contains(focused);
+      const focusKey = hadPanelFocus ? focused.dataset.focusKey : undefined;
+      function strainCard(strain: Strain, location: "active" | "keepsake" | "shelf") {
+        const card = element("div", undefined, "item");
+        card.append(element("h4", text.strainTitle(strain.name, strain.tier)));
+        const cost = strainRerollCost(strain);
+        const bonuses = element("div", undefined, "item-controls");
+        strain.bonuses.forEach((bonus, bonusIndex) => {
+          const kindLabel = strainBonusLabels[bonus.kind];
+          const costLabel = cost === null ? text.outOfReach : text.sporesCount(amount(cost));
+          const label = text.rerollStrainBonus(kindLabel, bonus.percent, costLabel);
+          bonuses.append(dynamicButton(
+            label,
+            () => rerollStrain(state, strain.id, bonusIndex) ? text.strainRerolled(strain.name) : text.insufficient,
+            cost === null || state.permanent.spores < cost,
+            cost === null ? text.outOfReach : text.sporesCount(String(cost)),
+            text.strainButtonLabel(label, strain.name),
+            `${strain.id}:reroll:${bonusIndex}`,
+          ));
+        });
+        const actions = element("div", undefined, "item-controls");
+        if (location !== "active") {
+          actions.append(dynamicButton(
+            text.strainActivate,
+            () => moveStrain(state, strain.id, "active") ? text.strainMoved(strain.name) : text.strainMoveFailed,
+            state.permanent.activeStrains.length >= activeMax,
+            undefined,
+            text.strainButtonLabel(text.strainActivate, strain.name),
+            `${strain.id}:active`,
+          ));
+        }
+        if (location !== "keepsake") {
+          actions.append(dynamicButton(
+            text.strainKeep,
+            () => moveStrain(state, strain.id, "keepsake") ? text.strainMoved(strain.name) : text.strainMoveFailed,
+            state.permanent.keepsakeStrains.length >= keepsakeMax,
+            undefined,
+            text.strainButtonLabel(text.strainKeep, strain.name),
+            `${strain.id}:keepsake`,
+          ));
+        }
+        if (location !== "shelf") {
+          actions.append(dynamicButton(
+            text.strainShelf,
+            () => moveStrain(state, strain.id, "shelf") ? text.strainMoved(strain.name) : text.strainMoveFailed,
+            state.permanent.strainShelf.length >= STRAIN_SHELF_LIMIT,
+            undefined,
+            text.strainButtonLabel(text.strainShelf, strain.name),
+            `${strain.id}:shelf`,
+          ));
+        }
+        const refund = strainSporeValue(strain.tier);
+        const scrapLabel = text.scrapStrain(amount(refund));
+        actions.append(dynamicButton(
+          scrapLabel,
+          () => scrapStrain(state, strain.id) ? text.strainScrapped(strain.name, amount(refund)) : text.panelUnavailable,
+          false,
+          text.sporesCount(String(refund)),
+          text.strainButtonLabel(scrapLabel, strain.name),
+          `${strain.id}:scrap`,
+        ));
+        card.append(bonuses, actions);
+        return card;
+      }
+      function fillList(target: HTMLElement, list: Strain[], location: "active" | "keepsake" | "shelf", emptyText: string) {
+        if (list.length === 0) target.replaceChildren(element("p", emptyText, "detail"));
+        else target.replaceChildren(...list.map(strain => strainCard(strain, location)));
+      }
+      fillList(activeList, state.permanent.activeStrains, "active", text.strainEmptyActive);
+      fillList(keepsakeList, state.permanent.keepsakeStrains, "keepsake", text.strainEmptyKeepsake);
+      fillList(shelfList, state.permanent.strainShelf, "shelf", text.strainEmptyShelf);
+      if (hadPanelFocus) {
+        const enabled = Array.from(panel.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"));
+        const match = focusKey ? enabled.find(control => control.dataset.focusKey === focusKey) : undefined;
+        const safeFallback = enabled.find(control => !control.dataset.focusKey?.includes(":reroll:"));
+        if (match) match.focus();
+        else if (safeFallback) safeFallback.focus();
+        else activeHeading.focus();
+      }
+    });
+    panel.append(
+      spores, slots,
+      activeHeading, element("p", text.strainActiveNote, "detail"), activeList,
+      keepsakeHeading, element("p", text.strainKeepsakeNote, "detail"), keepsakeList,
+      shelfHeading, element("p", text.strainShelfNote, "detail"), shelfList,
+    );
   }
 
   function trialsPanel() {
+    panel.append(element("p", panelIntros.Trials, "detail panel-intro"));
+    const nextBakeNote = element("p", text.trialsNextBakeNote, "detail");
+    const openBake = button(text.openBakeTab, () => {
+      status.textContent = "";
+      selected = "Bake";
+      render();
+      return "";
+    }, false, false);
     const available = element("p");
     const current = element("p");
     const catalog = element("ul");
-    for (const trial of TRIAL_NAMES) catalog.append(element("li", `${trial}: opens at best shelf ${TRIAL_OPEN_SHELF[trial]}; target shelf ${TRIAL_TARGET_SHELF[trial]}.`));
+    for (const trial of TRIAL_NAMES) catalog.append(element("li", text.trialCatalog(trial, TRIAL_OPEN_SHELF[trial], TRIAL_TARGET_SHELF[trial])));
     const wins = element("p");
     let confirming = false;
     const abandon = button(text.abandonTrial, () => {
@@ -1064,29 +1665,68 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
     });
     const cancel = button(text.cancelAbandonTrial, () => { confirming = false; render(); return ""; }, false, false);
     watch(() => {
-      available.textContent = text.availableTrials(unlockedTrials(state).join(", "));
+      available.textContent = text.availableTrials(unlockedTrials(state).join(", ") || text.noneYet);
       current.textContent = state.activeTrial ? text.trialProgress(state.activeTrial, TRIAL_TARGET_SHELF[state.activeTrial], state.fridge.shelf - 1) : text.noActiveTrial;
-      wins.textContent = text.trialWins(state.permanent.trialsWon.join(", ") || "None yet");
+      wins.textContent = text.trialWins(state.permanent.trialsWon.join(", ") || text.noneYet);
+      openBake.hidden = !isShown(state, "Bake") || state.activeTrial !== null;
       abandon.hidden = state.activeTrial === null;
       abandon.textContent = confirming ? text.confirmAbandonTrial : text.abandonTrial;
       cancel.hidden = !confirming;
     });
-    panel.append(available, catalog, wins, current, abandon, cancel);
+    panel.append(nextBakeNote, openBake, available, catalog, wins, current, abandon, cancel);
   }
 
   function shotsPanel() {
+    panel.append(element("p", panelIntros["Crumb Shots"], "detail panel-intro"));
     const heading = element("h3", text.crumbShots);
     heading.id = "earned-crumb-shots";
     heading.tabIndex = -1;
+    const summary = element("p", undefined, "detail");
     const shots = element("ul", undefined, "earned-shots");
-    watch(() => shots.replaceChildren(...state.milestones.shots.map(id => {
-      const [title, description] = crumbShotText[id];
-      return element("li", `${title}: ${description}`);
-    })));
-    panel.append(heading, element("p", text.shotBonus), shots);
+    const album = element("div", undefined, "crumb-album");
+    let lastShotsKey: string | null = null;
+    watch(() => {
+      exactReading(
+        summary,
+        text.shotSummary(state.milestones.shots.length, CRUMB_SHOTS.length),
+        text.exactWithSource(text.shotSummaryExact(state.milestones.shots.length, CRUMB_SHOTS.length), text.shotBonus),
+      );
+      const shotsKey = state.milestones.shots.join(",");
+      if (shotsKey === lastShotsKey) return;
+      lastShotsKey = shotsKey;
+      shots.replaceChildren(...state.milestones.shots.map(id => {
+        const [title, description] = crumbShotText[id];
+        return element("li", `${title}: ${description}`);
+      }));
+      album.replaceChildren(...CRUMB_SHOTS.map(rule => {
+        const figure = element("figure", undefined, "crumb-photo");
+        const earned = state.milestones.shots.includes(rule.id);
+        const masked = rule.hidden && !earned;
+        figure.dataset.state = earned ? "earned" : masked ? "hidden" : "unearned";
+        const caption = element("figcaption");
+        if (masked) {
+          caption.append(
+            element("strong", text.shotHiddenTitle),
+            element("p", text.shotHiddenHint),
+            element("p", text.shotHiddenStatus, "detail"),
+          );
+        } else {
+          const [title, description] = crumbShotText[rule.id];
+          caption.append(
+            element("strong", title),
+            element("p", description),
+            element("p", earned ? text.shotEarnedStatus : text.shotUnearnedStatus, "detail"),
+          );
+        }
+        figure.append(caption);
+        return figure;
+      }));
+    });
+    panel.append(heading, summary, element("p", text.shotBonus), shots, album);
   }
 
   function chroniclePanel() {
+    panel.append(element("p", panelIntros.Chronicle, "detail panel-intro"));
     const beliefs = element("p");
     const wallHeading = element("h3", text.wallTitle);
     const wall = element("ol", undefined, "wall-records");
@@ -1108,9 +1748,25 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
 
   const panels: Partial<Record<Tab, () => void>> = {
     Jar: jarPanel, Work: workPanel, Build: buildPanel, Murmurs: murmursPanel,
-    Fridge: fridgePanel, Bake: bakePanel, Heritage: heritagePanel, Trials: trialsPanel, Bakery: bakeryPanel,
+    Fridge: fridgePanel, Bake: bakePanel, Heritage: heritagePanel, Trials: trialsPanel,
+    Strains: strainsPanel, Bakery: bakeryPanel,
     Chronicle: chroniclePanel, "Crumb Shots": shotsPanel, Settings: settingsPanel,
   };
+
+  function tabReady(tab: Tab): boolean {
+    if (tab === "Jar") return state.minute.raisin.pending || state.daily.pendingDay !== null;
+    if (tab === "Bake") return mayBake(state);
+    if (tab === "Murmurs") {
+      return RESEARCH_NAMES.some(name => {
+        if (hasResearch(state, name)) return false;
+        const { requires } = RESEARCH[name];
+        if (requires && !hasResearch(state, requires)) return false;
+        const cost = researchCost(state, name);
+        return canAfford(state.resources[cost.resource], cost.amount);
+      });
+    }
+    return false;
+  }
 
   function renderTabs(open: Tab[]) {
     const key = open.join("/");
@@ -1123,14 +1779,22 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
         control.type = "button";
         control.setAttribute("role", "tab");
         control.setAttribute("aria-controls", panel.id);
-        control.addEventListener("click", () => { selected = tab; render(); });
+        control.addEventListener("click", () => {
+          if (selected !== tab) status.textContent = "";
+          selected = tab;
+          render();
+        });
         control.addEventListener("keydown", event => {
-          const navigation: Record<string, number> = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: open.length - 1 };
-          const destination = navigation[event.key];
-          if (destination === undefined) return;
+          let next: number | undefined;
+          if (event.key === "ArrowRight") next = (index + 1) % open.length;
+          if (event.key === "ArrowLeft") next = (index - 1 + open.length) % open.length;
+          if (event.key === "Home") next = 0;
+          if (event.key === "End") next = open.length - 1;
+          if (next === undefined) return;
           event.preventDefault();
-          const next = (destination + open.length) % open.length;
-          selected = open[next]!;
+          const nextTab = open[next]!;
+          if (selected !== nextTab) status.textContent = "";
+          selected = nextTab;
           render();
           (tabs.children.item(next) as HTMLElement).focus();
         });
@@ -1141,9 +1805,12 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
       restored?.focus();
     }
     for (const child of Array.from(tabs.children) as HTMLElement[]) {
-      const active = child.id === `tab-${selected}`;
+      const tab = child.id.slice("tab-".length) as Tab;
+      const active = tab === selected;
       child.setAttribute("aria-selected", String(active));
       child.tabIndex = active ? 0 : -1;
+      if (tabReady(tab)) child.dataset.ready = "true";
+      else delete child.dataset.ready;
     }
     panel.setAttribute("aria-labelledby", `tab-${selected}`);
   }
@@ -1173,23 +1840,172 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
     return result;
   }
 
+  const hudSlots = new Map<string, {
+    wrap: HTMLElement;
+    item: HTMLElement;
+    labelEl: HTMLElement;
+    valueEl: HTMLElement;
+    rateEl: HTMLElement;
+    exactEl: HTMLElement;
+  }>();
+  let hudOrderKey = "";
+
+  function updateHud() {
+    const rates = liveRates(state, options.now());
+    const specs: { key: string; label: string; value: string; exactValue: string; source: string; rate?: number }[] = [];
+    const addItem = (key: string, label: string, value: string, exactValue: string, source: string, rate?: number) => {
+      specs.push({ key, label, value, exactValue, source, rate });
+    };
+    addItem(
+      "cells",
+      text.cells,
+      `${amount(state.cells)} / ${amount(state.housing)}`,
+      `${state.cells} / ${state.housing} ${text.cells.toLowerCase()}`,
+      `${text.cellsSource}; ${text.capacitySource}`,
+      rates.cells,
+    );
+    addItem(
+      "flour",
+      resourceLabels.flour,
+      `${amount(state.resources.flour)} / ${amount(state.flourCap)}`,
+      `${state.resources.flour} / ${state.flourCap} ${resourceLabels.flour}`,
+      `${resourceSources.flour}; ${text.capSource}`,
+      rates.flour,
+    );
+    if (hasResearch(state, "Diastase") || state.resources.sugar > 0) {
+      addItem(
+        "sugar",
+        resourceLabels.sugar,
+        `${amount(state.resources.sugar)} / ${amount(state.flourCap)}`,
+        `${state.resources.sugar} / ${state.flourCap} ${resourceLabels.sugar}`,
+        `${resourceSources.sugar}; ${text.capSource}`,
+        rates.sugar,
+      );
+    }
+    if (hasResearch(state, "Fermentation") || state.resources.rise > 0) {
+      addItem("rise", resourceLabels.rise, amount(state.resources.rise), `${state.resources.rise} ${resourceLabels.rise}`, resourceSources.rise, rates.rise);
+    }
+    if (hasResearch(state, "Symbiosis") || state.resources.tang > 0) {
+      addItem("tang", resourceLabels.tang, amount(state.resources.tang), `${state.resources.tang} ${resourceLabels.tang}`, resourceSources.tang, rates.tang);
+    }
+    if (isShown(state, "Work") || isShown(state, "Murmurs") || state.murmursEver > 0 || state.resources.murmurs > 0) {
+      addItem("murmurs", resourceLabels.murmurs, amount(state.resources.murmurs), `${state.resources.murmurs} ${resourceLabels.murmurs}`, resourceSources.murmurs, rates.murmurs);
+    }
+    if (state.permanent.mother > 0 || state.fridge.bankedMother > 0 || isShown(state, "Bake") || isShown(state, "Heritage")) {
+      addItem("mother", text.hudMother, detailedAmount(state.permanent.mother), `${state.permanent.mother} ${text.hudMother}`, text.motherSource);
+    }
+    if (state.flavor > 0) {
+      addItem("flavor", text.hudFlavor, amount(state.flavor), `${state.flavor} ${text.hudFlavor}`, text.flavorSource);
+    }
+    if (isShown(state, "Fridge")) {
+      addItem(
+        "shelf",
+        text.hudShelf,
+        text.hudShelfValue(state.fridge.shelf, state.fridge.jar),
+        `Shelf ${state.fridge.shelf}, jar ${state.fridge.jar} of 10 (best shelf ${state.bestShelf})`,
+        text.shelfSource,
+      );
+    }
+    const wraps: HTMLElement[] = [];
+    for (const spec of specs) {
+      let slot = hudSlots.get(spec.key);
+      if (!slot) {
+        const wrap = element("span", undefined, "reading-wrap");
+        const item = element("span", undefined, "hud-item");
+        item.tabIndex = 0;
+        const labelEl = element("span", undefined, "hud-label");
+        const valueEl = element("span", undefined, "hud-value");
+        const rateEl = element("span", undefined, "hud-rate");
+        const exactEl = element("span", undefined, "exact");
+        exactEl.id = `hud-exact-${spec.key}`;
+        item.setAttribute("aria-describedby", exactEl.id);
+        item.append(labelEl, valueEl, rateEl);
+        wrap.append(item, exactEl);
+        slot = { wrap, item, labelEl, valueEl, rateEl, exactEl };
+        hudSlots.set(spec.key, slot);
+      }
+      slot.labelEl.textContent = `${spec.label}:`;
+      slot.valueEl.textContent = spec.value;
+      const showRate = spec.rate !== undefined && Math.abs(spec.rate) >= 0.005;
+      if (showRate) {
+        const signed = `${spec.rate! > 0 ? "+" : "−"}${detailedAmount(Math.abs(spec.rate!))}`;
+        slot.rateEl.textContent = text.hudRate(signed);
+        slot.rateEl.hidden = false;
+      } else {
+        slot.rateEl.textContent = "";
+        slot.rateEl.hidden = true;
+      }
+      const exactRate = spec.rate !== undefined && spec.rate !== 0
+        ? ` (${spec.rate > 0 ? "+" : "−"}${Math.abs(spec.rate)}/s)`
+        : "";
+      const exactText = `${spec.exactValue}${exactRate}. ${spec.source}.`;
+      slot.item.title = exactText;
+      slot.exactEl.textContent = exactText;
+      wraps.push(slot.wrap);
+    }
+    const nextOrderKey = specs.map(spec => spec.key).join(",");
+    if (hudOrderKey !== nextOrderKey) {
+      hudOrderKey = nextOrderKey;
+      hudMetrics.replaceChildren(...wraps);
+    }
+
+    const target = nextGoal(state);
+    if (target) {
+      const current = detailedAmount(target.current);
+      const required = detailedAmount(target.required);
+      const unit = text.goalUnits[target.unit];
+      const line = target.label === "Work" && target.unit === "flour"
+        ? text.workGoal(current, required) : text.goalProgress(target.label, current, required, unit);
+      hudGoalText.textContent = text.hudNextGoal(line);
+      hudGoalProgress.hidden = false;
+      hudGoalProgress.max = Math.max(1, target.required);
+      hudGoalProgress.value = Math.min(target.required, Math.max(0, target.current));
+    } else {
+      hudGoalText.textContent = "";
+      hudGoalProgress.hidden = true;
+    }
+    showGuideBtn.hidden = !guideHidden;
+    guideCard.hidden = guideHidden;
+    guideStep.textContent = guideStepText(state);
+    sceneCaption.textContent = text.sceneCaption(
+      amount(state.cells),
+      amount(state.housing),
+      amount(state.resources.flour),
+      amount(state.flourCap),
+    );
+    const captionExactText = text.sceneCaptionExact(
+      String(state.cells),
+      String(state.housing),
+      String(state.resources.flour),
+      String(state.flourCap),
+    );
+    sceneCaption.title = captionExactText;
+    sceneCaptionExact.textContent = captionExactText;
+  }
+
   function render() {
     const latestShot = latestEarnedShot(state);
-    award.hidden = latestShot === null;
+    if (latestShot === null) dismissedShot = null;
+    award.hidden = latestShot === null || latestShot === dismissedShot;
     awardMessage.textContent = latestShot ? text.shotAward(crumbShotText[latestShot][0]) : "";
     root.dataset.access = access;
     accessNotice.hidden = access === "writer";
     takeOver.hidden = access !== "reader";
     accessText.textContent = access === "reader" ? text.readOnly : access === "manual" ? text.manualSaves : text.waitingForWriter;
     const open = visibleTabs(state);
+    if (state.permanent.festivalStarted && !festivalDismissed) {
+      if (!festivalCard.isConnected) tabs.before(festivalCard);
+    } else if (festivalCard.isConnected) {
+      festivalCard.remove();
+    }
     if (!open.includes(selected)) selected = "Jar";
     renderTabs(open);
-    const key = `${selected}/${state.research.join("/")}`;
+    const key = selected === "Bake" ? "Bake" : `${selected}/${state.research.join("/")}`;
     let restoreLabel: string | null = null;
     if (panelKey !== key) {
       const focused = document.activeElement;
       restoreLabel = focused instanceof HTMLElement && panel.contains(focused) ? focused.textContent : null;
-      panel.replaceChildren(element("h2", selected === "Jar" ? text.starter : tabLabels[selected]));
+      panel.replaceChildren(status, element("h2", selected === "Jar" ? text.starter : tabLabels[selected]));
       updatePanel = [];
       const renderPanel = panels[selected];
       if (renderPanel) renderPanel();
@@ -1197,6 +2013,7 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
       panelKey = key;
     }
     for (const update of updatePanel) update();
+    updateHud();
     if (restoreLabel) {
       const restored = Array.from(panel.querySelectorAll("button")).find(control => control.textContent === restoreLabel && !control.disabled);
       if (restored) restored.focus();
@@ -1249,6 +2066,8 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
       state = incoming;
       latestReturn = null;
       returnCard.remove();
+      festivalDismissed = false;
+      festivalCard.remove();
       lastFeed = Math.max(lastFeed, state.feedTimes.at(-1) ?? 0);
       panelKey = selected === "Settings" ? `${selected}/${state.research.join("/")}` : "";
       render();

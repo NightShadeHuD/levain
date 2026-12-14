@@ -12,6 +12,8 @@ import { runTrialTick } from "./trials";
 import { runAutomationTick } from "./automation";
 import { updateMilestones } from "./milestones";
 
+const TICK_MILESTONE_METRICS = ["cells", "flour", "murmurs"] as const;
+
 export function batchSeconds(state: GameState): number {
   return state.ticks / (MICROS_PER_SECOND / STEP_MICROS);
 }
@@ -31,6 +33,9 @@ export function step(state: GameState, seconds: number, mode: "active" | "away" 
   if (!Number.isSafeInteger(state.ticks + completeTicks)) throw new RangeError("Batch clock exceeded its safe range");
 
   for (let remaining = completeTicks; remaining !== 0; remaining -= 1) {
+    const prevCells = state.cells;
+    const prevPeakFlour = state.peakFlour;
+    const prevMurmurs = state.murmursEver;
     const feasting = mode === "active" && state.feast.remainingTicks > 0;
     runJobsTick(state, feasting ? FEAST_JOB_FACTOR : 1, mode === "active");
     if (feasting) state.feast.remainingTicks -= 1;
@@ -43,7 +48,9 @@ export function step(state: GameState, seconds: number, mode: "active" | "away" 
     if (boost && --boost.ticks === 0) state.minute.boost = null;
     const quote = quoteBake(state);
     if (quote) recordMotherRate(state, quote.motherClaimed);
-    updateMilestones(state, ["cells", "flour", "murmurs"]);
+    if (remaining === completeTicks || state.cells !== prevCells || state.peakFlour !== prevPeakFlour || state.murmursEver !== prevMurmurs) {
+      updateMilestones(state, TICK_MILESTONE_METRICS);
+    }
   }
   for (let tick = 0; tick < raisinTicks; tick += 1) tickRaisinTimer(state.minute.raisin, true);
   if (visibleActive) state.minute.raisin.carryMicros = raisinElapsed % STEP_MICROS;

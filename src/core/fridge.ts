@@ -1,7 +1,7 @@
 import { guardBuildingHpMultiplier } from "./buildings";
 import { canAfford, costOf } from "./cost";
 import {
-  BAKE_ELIGIBLE_SHELF, CROCK_HP_FACTOR, FORAY_JARS, FORAY_LOOT_FACTOR, FORAY_PRICE_PER_SHELF, FORAY_RESEARCH,
+  BAKE_ELIGIBLE_SHELF, CROCK_HP_FACTOR, FESTIVAL_MOLD_HP_FACTOR, FESTIVAL_MOTHER_FACTOR, FORAY_JARS, FORAY_LOOT_FACTOR, FORAY_PRICE_PER_SHELF, FORAY_RESEARCH,
   FORAY_STRAIN_FIRST_SHELF, FORAY_STRAIN_ODDS, FRIDGE_RESEARCH, GEAR_BASE_COST, GEAR_COST_FACTOR, GEAR_MULTIPLIER, GEAR_NAMES,
   GUARD_BASE_ATTACK, GUARD_BASE_HP, JAR_LOOT_BASE, JAR_LOOT_FACTOR, JARS_PER_SHELF, MAX_FRIDGE_SHELF, MIN_OVERRIDE_GUARDS,
   MOLD_ATTACK_FACTOR, MOLD_BASE_ATTACK, MOLD_BASE_HP, MOLD_HP_FACTOR, MOLD_JAR_HP_STEP,
@@ -25,7 +25,7 @@ function moldAttack(shelf: number): number {
   return Math.min(VALUE_CAP, MOLD_BASE_ATTACK * MOLD_ATTACK_FACTOR ** (shelf - 1));
 }
 
-export function moldStats(shelf: number, jar: number) {
+export function moldStats(shelf: number, jar: number, festival = false) {
   let kind: "Jar" | "Crock" | "Monarch" = "Jar";
   let multiplier = 1;
   if (jar === JARS_PER_SHELF) {
@@ -33,9 +33,10 @@ export function moldStats(shelf: number, jar: number) {
     kind = monarch ? "Monarch" : "Crock";
     multiplier = monarch ? MONARCH_HP_FACTOR : CROCK_HP_FACTOR;
   }
+  const hpFactor = festival ? FESTIVAL_MOLD_HP_FACTOR : MOLD_HP_FACTOR;
   return {
     kind,
-    hp: Math.min(VALUE_CAP, MOLD_BASE_HP * MOLD_HP_FACTOR ** (shelf - 1) * (1 + MOLD_JAR_HP_STEP * (jar - 1)) * multiplier),
+    hp: Math.min(VALUE_CAP, MOLD_BASE_HP * hpFactor ** (shelf - 1) * (1 + MOLD_JAR_HP_STEP * (jar - 1)) * multiplier),
     attack: moldAttack(shelf),
   };
 }
@@ -51,7 +52,7 @@ export function monarchIndex(fridge: Pick<FridgeState, "shelf" | "jar">): number
 
 export function encounterStats(state: GameState) {
   const { fridge } = state;
-  const ordinary = moldStats(fridge.shelf, fridge.jar);
+  const ordinary = moldStats(fridge.shelf, fridge.jar, state.permanent.festivalMode);
   const monarch = monarchIndex(fridge);
   const grudged = monarch !== null && state.permanent.monarchGrudges[monarch];
   return { ...ordinary, hp: grudged ? Math.min(VALUE_CAP, ordinary.hp * MONARCH_GRUDGE_FACTOR) : ordinary.hp };
@@ -61,9 +62,10 @@ export function mayBake(state: GameState): boolean {
   return clearedShelf(state.fridge) >= BAKE_ELIGIBLE_SHELF;
 }
 
-export function crockMother(shelf: number): number {
+export function crockMother(shelf: number, festival = false): number {
   if (shelf < MOTHER_FIRST_SHELF) return 0;
-  return Math.min(VALUE_CAP, Math.round(MOTHER_BASE * MOTHER_FACTOR ** (shelf - MOTHER_FIRST_SHELF)));
+  const factor = festival ? FESTIVAL_MOTHER_FACTOR : 1;
+  return Math.min(VALUE_CAP, Math.round(MOTHER_BASE * MOTHER_FACTOR ** (shelf - MOTHER_FIRST_SHELF)) * factor);
 }
 
 export function gearCost(state: GameState, gear: Gear): number | null {
@@ -155,7 +157,7 @@ export function startForay(state: GameState, shelf: number): boolean {
   if (!squad) return false;
   state.resources.crackers -= cost;
   state.fridge.squad = squad;
-  state.fridge.foray = { shelf, jar: 1, moldHp: moldStats(shelf, 1).hp };
+  state.fridge.foray = { shelf, jar: 1, moldHp: moldStats(shelf, 1, state.permanent.festivalMode).hp };
   return true;
 }
 
@@ -191,7 +193,7 @@ function clearForayJar(state: GameState): void {
   payJar(state, foray.shelf, FORAY_LOOT_FACTOR);
   if (foray.jar < FORAY_JARS) {
     foray.jar += 1;
-    foray.moldHp = moldStats(foray.shelf, foray.jar).hp;
+    foray.moldHp = moldStats(foray.shelf, foray.jar, state.permanent.festivalMode).hp;
     return;
   }
   if (foray.shelf >= FORAY_STRAIN_FIRST_SHELF && nextInt(state.rng, 1, PERCENT_SCALE) <= FORAY_STRAIN_ODDS) {
@@ -217,7 +219,7 @@ function clearJar(state: GameState, squad: Squad): void {
       state.permanent.monarchGrudges[monarch] = false;
       fridge.monarchResult = { index: monarch, outcome: "fell" };
     }
-    const mother = crockMother(fridge.shelf) * researchMultiplier(state, "Oven Spring");
+    const mother = crockMother(fridge.shelf, state.permanent.festivalMode) * researchMultiplier(state, "Oven Spring");
     fridge.bankedMother = Math.min(VALUE_CAP, fridge.bankedMother + mother * (1 + heritageBonus(state, "Sharing")) * strainFactor(state, "mother") * bakeryMotherFactor(state));
     recordShelfMilestone(state, fridge.shelf);
     updateMilestones(state, ["shelf"]);
@@ -267,7 +269,7 @@ export function runFridgeTick(state: GameState, away = false): void {
   const monarch = monarchIndex(fridge);
   if (monarch !== null) fridge.monarchResult = { index: monarch, outcome: "won" };
   if (monarch !== null && !state.permanent.monarchGrudges[monarch]) {
-    const before = moldStats(fridge.shelf, fridge.jar).hp;
+    const before = moldStats(fridge.shelf, fridge.jar, state.permanent.festivalMode).hp;
     state.permanent.monarchGrudges[monarch] = true;
     fridge.moldHp = Math.min(VALUE_CAP, fridge.moldHp + (encounterStats(state).hp - before));
   }

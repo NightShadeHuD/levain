@@ -259,7 +259,7 @@ test("save: actual v19 migrates proven feeds only and v20 rejects corrupt milest
   const raw = readFileSync(new URL("./fixtures/save-v19.json", import.meta.url), "utf8");
   const old = JSON.parse(raw);
   expect(old.version).toBe(19);
-  expect(deserialise(raw)).toEqual({ ok: true, state: { ...old, version: SAVE_VERSION, milestones: newMilestones(), daily: newDailyFlour() } });
+  expect(deserialise(raw)).toEqual({ ok: true, state: { ...old, version: SAVE_VERSION, milestones: newMilestones(), daily: newDailyFlour(), permanent: { ...old.permanent, festivalStarted: false, festivalMode: false } } });
   old.tallies.devotion = 999;
   const loaded = deserialise(JSON.stringify(old));
   expect(loaded.ok).toBe(true);

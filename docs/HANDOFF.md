@@ -14,36 +14,27 @@ finding**: say so, do not reconcile it silently.
 |---|---|
 | `npm ci` | installs exactly the locked development tools |
 | `npm test` | every game test |
-| `npm run typecheck` | strict types |
+| `npx tsc --noEmit` | strict types |
 | `npm run build` | the game builds into `dist/` |
-| `npm run sim` | the pacing simulation |
 | `npm run dev` | play it locally while building |
-
-These npm commands are the checks available in a public clone. Maintainers run the additional project gates before release.
+| `bash tests/gates.sh` | every gate, run on this machine |
+| `bash tests/hooks/install.sh` | wires the gates into `git commit` and `git push`; run it after a clone |
 
 ## 3. Current state
 
 ```
-REVISION:   T-24 done at 6bca0ec, 2026-12-11
-SUITE:      233 passed, 0 failed, 0 skipped
-BUILD:      40 modules transformed, 137.28 kB
-SIMULATION: `npm run sim` ended with `pacing: all targets met`
-SAVE:       version 21
-NEXT:       T-25 (inspect its SPEC row and write its task brief)
-NOT DONE:   T-25 and later rows.
+REVISION:   T-30 overhaul landed at e5cc2b9, 2026-12-14 (save format v22; DESIGN_OWN_THEME=1)
+SUITE:      254 passed, 0 failed, 0 skipped (tracked floor 254)
+GATES:      19 of 25 passed, 6 unconfigured, 3 T-30 mutations caught; dist: 178 KB; live browser verified Light & Dark modes at 390px and 1280px. SPEC §5 records the commands, review and live verification.
+CREW:       Hosted Gemini Flash builders, separate reviewer and live browser verifier directed by Antigravity.
+NEXT:       T-30 (Owner's hour of play — AC-54) on the redesigned build, then record owner note and mark T-30 done.
+NOT DONE:   T-30 awaits the owner's full hour-long playtest note (AC-54). The GitHub Actions workflow listed in T-29 remains intentionally omitted per owner instruction and INVARIANTS §J10. Changes are committed locally only; not pushed to GitHub.
 ```
 
 ## 4. Next action
 
 ```
-T-25 covers the page for Trials, Strains, Bakery, Chronicle, Crumb Shots and Settings. It has not been
-completed. Inspect the existing controls before adding anything, because some of these panels already
-exist. Keep the existing owners in `src/ui/view.ts`, `src/ui/text.ts`, `src/core/trials.ts`,
-`src/core/strains.ts`, `src/core/bakery.ts`, `src/core/save.ts`, `src/core/format.ts` and
-`src/core/automation.ts`. The brief must cover export and import as text or a downloaded JSON file, number
-style, and a confirmed hard reset, along with the six page surfaces named in the SPEC row. Write the task
-brief before implementation. Start from a green baseline and record the commands and results in the next
-handoff.
+Owner runs `npm run dev`, plays the redesigned Levain build for an hour (AC-54), and reports any further polish or balance adjustments. Once the owner approves, record their note in SPEC.md §5 and mark T-30 done.
 ```
 
 Work rules for every task:
@@ -52,10 +43,9 @@ Work rules for every task:
   sections it names. Do not read the whole of `docs/GAME-DESIGN.md` for a small task.
 - Name each test exactly as its criterion's command says, so `npx vitest run -t "<name>"` finds it.
 - Put every constant in `src/core/data.ts` (D-7).
-- Run `npm test`, `npm run typecheck`, `npm run build` and `npm run sim` before you say a task is done, and
-  quote their results.
+- Run `bash tests/gates.sh` before you say a task is done, and quote its last lines.
 - When the task is done: set its State in the Plan table to `done at <sha>`, rewrite §3 and §4 here, and
-  append the measured commands and results to SPEC.md §5.
+  add what happened (gate runs, mistakes, lessons) to `docs/kilo-notes.md`.
 
 ## 5. The plan and the measurements
 

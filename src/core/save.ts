@@ -44,10 +44,18 @@ const V15_PERMANENT_FIELDS = [...V12_PERMANENT_FIELDS, "nextStrainId", "spores",
   "keepsakeStrains", "monarchGrudges", "lastStrainDrop"];
 const V16_PERMANENT_FIELDS = [...V15_PERMANENT_FIELDS, "wall"];
 const V17_PERMANENT_FIELDS = [...V16_PERMANENT_FIELDS, "bakeryWindow", "arrangements", "breadLineKind"];
-const PERMANENT_FIELDS = [...V17_PERMANENT_FIELDS, "trialsWon"];
+const V18_PERMANENT_FIELDS = [...V17_PERMANENT_FIELDS, "trialsWon"];
+const PERMANENT_FIELDS = [...V18_PERMANENT_FIELDS, "festivalStarted", "festivalMode"];
 const V7_FRIDGE_FIELDS = ["shelf", "jar", "moldHp", "squad", "restTicks", "losses", "lastLoss", "overrideUsed", "gear"];
 const V13_FRIDGE_FIELDS = [...V7_FRIDGE_FIELDS, "bankedMother"];
 const MIGRATIONS = new Map<number, Migration>([
+  [21, old => {
+    checkFields(old, "", SAVE_FIELDS);
+    const permanent = object(old.permanent, "permanent");
+    checkFields(permanent, "permanent.", V18_PERMANENT_FIELDS);
+    const festivalStarted = Array.isArray(permanent.arrangements) && permanent.arrangements.length === BAKERY_ARRANGEMENTS.length;
+    return { ...old, version: 22, permanent: { ...permanent, festivalStarted, festivalMode: festivalStarted } };
+  }],
   [20, old => {
     checkFields(old, "", V20_SAVE_FIELDS);
     return { ...old, version: 21, daily: newDailyFlour() };
@@ -122,7 +130,7 @@ const MIGRATIONS = new Map<number, Migration>([
     checkFields(old, "", V14_SAVE_FIELDS);
     const permanent = object(old.permanent, "permanent");
     checkFields(permanent, "permanent.", V12_PERMANENT_FIELDS);
-    const { wall, bakeryWindow, arrangements, breadLineKind, trialsWon, ...defaults } = newPermanentProgress();
+    const { wall, bakeryWindow, arrangements, breadLineKind, trialsWon, festivalStarted: _fs, festivalMode: _fm, ...defaults } = newPermanentProgress();
     return { ...old, version: 13, permanent: { ...defaults, ...permanent } };
   }],
   [13, old => {
@@ -468,11 +476,19 @@ function readPermanent(value: unknown, currentShelf: number, bestShelf: number):
       || !monarchGrudges.every((flag: unknown) => typeof flag === "boolean")) {
     throw new RangeError("Invalid Monarch grudges");
   }
+  const { festivalStarted: started, festivalMode } = fields;
+  if (typeof started !== "boolean" || typeof festivalMode !== "boolean") {
+    throw new TypeError("Invalid Festival flags");
+  }
+  if (festivalMode && !started) {
+    throw new RangeError("festivalMode cannot be enabled before Festival starts");
+  }
   return {
     mother, bakes, loaves, ...bakery, trialsWon: [...trialsWon], bakedDoctrines: [...doctrines], heritage, hasReturnedFromAway, discoveredStrain,
     nextStrainId, spores: counter(fields.spores, "permanent.spores"), strainShelf, activeStrains, keepsakeStrains,
     monarchGrudges: [...monarchGrudges], lastStrainDrop: readLastStrainDrop(fields.lastStrainDrop),
     wall: readWall(fields.wall, bakes, currentShelf, bestShelf, [...loaves, ...bakery.bakeryWindow.map(entry => entry.loaf)]),
+    festivalStarted: started, festivalMode,
   };
 }
 
@@ -659,7 +675,7 @@ function readState(root: Fields, originalVersion = SAVE_VERSION): GameState {
   if ((state.doctrine !== null) !== (state.ticks >= DOCTRINE_FINISH_TICK)) throw new RangeError("Doctrine does not match batch time");
   assertPlayableState(state);
   const { fridge } = state;
-  if (fridge.moldHp > moldStats(fridge.shelf, fridge.jar).hp && fridge.moldHp > encounterStats(state).hp) {
+  if (fridge.moldHp > moldStats(fridge.shelf, fridge.jar, state.permanent.festivalMode).hp && fridge.moldHp > encounterStats(state).hp) {
     throw new RangeError("fridge.moldHp exceeds the mold's starting HP");
   }
   if (state.bestShelf < clearedShelf(fridge)) throw new RangeError("bestShelf is behind the cleared shelf");
@@ -670,7 +686,7 @@ function readState(root: Fields, originalVersion = SAVE_VERSION): GameState {
     if (foray.jar < 1 || foray.jar > FORAY_JARS || foray.shelf < 1 || foray.shelf > clearedShelf(fridge)) {
       throw new RangeError("Invalid Foray progress");
     }
-    if (foray.moldHp <= 0 || foray.moldHp > moldStats(foray.shelf, foray.jar).hp) throw new RangeError("Invalid Foray mold HP");
+    if (foray.moldHp <= 0 || foray.moldHp > moldStats(foray.shelf, foray.jar, state.permanent.festivalMode).hp) throw new RangeError("Invalid Foray mold HP");
   }
   if (fridge.monarchResult && fridge.monarchResult.index >= MONARCH_COUNT) throw new RangeError("Invalid Monarch result index");
   if (!hasResearch(state, FRIDGE_RESEARCH) && (fridge.squad || fridge.losses > 0 || fridge.shelf !== 1 || fridge.jar !== 1

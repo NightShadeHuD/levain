@@ -63,6 +63,8 @@ export interface PermanentProgress {
   monarchGrudges: boolean[];
   lastStrainDrop: { name: string; spores: number } | null;
   wall: CaptainRecord[];
+  festivalStarted: boolean;
+  festivalMode: boolean;
 }
 
 export interface RaisinTimer {
@@ -173,7 +175,7 @@ export function newPermanentProgress(): PermanentProgress {
   return { trialsWon: [], mother: 0, bakes: 0, loaves: [], bakeryWindow: [], arrangements: [], breadLineKind: null, bakedDoctrines: [], heritage: emptyHeritage(),
     hasReturnedFromAway: false, discoveredStrain: false, nextStrainId: 1, spores: 0,
     strainShelf: [], activeStrains: [], keepsakeStrains: [], monarchGrudges: Array<boolean>(MONARCH_COUNT).fill(false), lastStrainDrop: null,
-    wall: [] };
+    wall: [], festivalStarted: false, festivalMode: false };
 }
 
 export function newGame(seed: number): GameState {
@@ -273,6 +275,12 @@ export function assertPlayableState(state: GameState): void {
   if (state.activeTrial !== null && state.activeTrial !== state.trialClass) throw new RangeError("Active Trial differs from batch class");
   if (!Array.isArray(state.permanent.trialsWon) || new Set(state.permanent.trialsWon).size !== state.permanent.trialsWon.length
       || state.permanent.trialsWon.some(trial => !Object.hasOwn(TRIAL_OPEN_SHELF, trial))) throw new RangeError("Invalid Trials won");
+  if (typeof state.permanent.festivalStarted !== "boolean" || typeof state.permanent.festivalMode !== "boolean") {
+    throw new TypeError("Invalid Festival flags");
+  }
+  if (state.permanent.festivalMode && !state.permanent.festivalStarted) {
+    throw new RangeError("festivalMode cannot be enabled before Festival starts");
+  }
   for (const name of RESOURCE_NAMES) assertAmount(state.resources[name], `resources.${name}`);
   assertAmount(state.cells, "cells");
   assertAmount(state.housing, "housing");

@@ -8,7 +8,7 @@ export const SCIENTIFIC_START_EXPONENT = 3;
 export const VALUE_CAP = 1e300;
 export const MIN_GROWING_PRICE_FACTOR = 1.1;
 
-export const SAVE_VERSION = 21;
+export const SAVE_VERSION = 22;
 export const UTC_DAY_MS = 86_400_000;
 export const DAILY_FLOUR = [
   { name: "Spelt", bonuses: { flour: 25 } },
@@ -204,6 +204,7 @@ export const JARS_PER_SHELF = 10;
 export const MONARCH_SHELF_INTERVAL = 5;
 export const MOLD_BASE_HP = 600;
 export const MOLD_HP_FACTOR = 1.32;
+export const FESTIVAL_MOLD_HP_FACTOR = 1.36;
 export const MOLD_JAR_HP_STEP = 0.08;
 export const MOLD_BASE_ATTACK = 20;
 export const MOLD_ATTACK_FACTOR = 1.27;
@@ -226,6 +227,7 @@ export const JAR_LOOT_FACTOR = 1.25;
 export const MOTHER_FIRST_SHELF = 5;
 export const MOTHER_BASE = 4;
 export const MOTHER_FACTOR = 1.1;
+export const FESTIVAL_MOTHER_FACTOR = 2;
 export const BAKE_GOAL_SHELF = 5;
 export const BAKE_ELIGIBLE_SHELF = 10;
 export const BAKE_FLAVOR_CAP = 1_000;

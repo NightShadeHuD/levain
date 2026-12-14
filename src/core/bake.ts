@@ -97,6 +97,8 @@ export function bake(state: GameState, memory: readonly ResearchName[] = [], tri
       bakeryWindow: state.permanent.bakeryWindow.map(entry => ({ slot: entry.slot, loaf: { ...entry.loaf } })),
       arrangements: [...state.permanent.arrangements],
       bakedDoctrines: [...bakedDoctrines],
+      festivalStarted: state.permanent.festivalStarted,
+      festivalMode: state.permanent.festivalMode,
     },
   };
   for (const tab of lastingTabs) {

@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { feed, setHydration } from "../src/core/actions";
 import { buy } from "../src/core/buildings";
 import { startFeast } from "../src/core/culture";
-import { RAISIN_RNG_SALT, SAVE_MAX_BYTES, SAVE_VERSION } from "../src/core/data";
+import { BAKERY_ARRANGEMENTS, RAISIN_RNG_SALT, SAVE_MAX_BYTES, SAVE_VERSION } from "../src/core/data";
 import { encounterStats, moldStats } from "../src/core/fridge";
 import { nextFloat } from "../src/core/rng";
 import { updateReveal } from "../src/core/reveal";
@@ -16,12 +16,55 @@ import { newDailyFlour, observeDailyFlour, claimDailyFlour } from "../src/core/d
 
 const emptyFeast = { used: false, remainingTicks: 0 };
 
+test("save: actual version 21 migrates festival state and validates flags", () => {
+  const raw = readFileSync(new URL("./fixtures/save-v21.json", import.meta.url), "utf8");
+  const old = JSON.parse(raw);
+  expect(old.version).toBe(21);
+  expect(deserialise(raw)).toEqual({
+    ok: true,
+    state: { ...old, version: SAVE_VERSION, permanent: { ...old.permanent, festivalStarted: false, festivalMode: false } },
+  });
+  const completedV21 = {
+    ...old,
+    permanent: { ...old.permanent, arrangements: [...BAKERY_ARRANGEMENTS], breadLineKind: "Boule" },
+  };
+  const migrated = deserialise(JSON.stringify(completedV21));
+  expect(migrated).toEqual({
+    ok: true,
+    state: {
+      ...completedV21,
+      version: SAVE_VERSION,
+      permanent: { ...completedV21.permanent, festivalStarted: true, festivalMode: true },
+    },
+  });
+  const state = newGame(21);
+  state.research.push("Diastase", "Fermentation", "Symbiosis", "Acid Wall");
+  state.permanent.festivalStarted = true;
+  state.permanent.festivalMode = true;
+  state.bestShelf = 9;
+  state.fridge.shelf = 10;
+  state.fridge.moldHp = moldStats(10, 1, true).hp;
+  expect(deserialise(serialise(state))).toEqual({ ok: true, state });
+  state.permanent.festivalMode = false;
+  state.fridge.moldHp = moldStats(10, 1, false).hp;
+  expect(deserialise(serialise(state))).toEqual({ ok: true, state });
+  for (const permanent of [
+    { ...state.permanent, festivalStarted: "yes" },
+    { ...state.permanent, festivalMode: 1 },
+    { ...state.permanent, festivalStarted: false, festivalMode: true },
+    { ...state.permanent, extra: true },
+  ]) {
+    expect(deserialise(JSON.stringify({ ...state, permanent })).ok).toBe(false);
+  }
+  expect(deserialise(JSON.stringify({ ...old, permanent: { ...old.permanent, festivalStarted: false } })).ok).toBe(false);
+});
+
 test("save: actual version 20 migrates daily flour and validates durable state", () => {
   // serialise(newGame(20)) at da04f70, from git show with Node type stripping and an isolated VM loader.
   const raw = readFileSync(new URL("./fixtures/save-v20.json", import.meta.url), "utf8");
   const old = JSON.parse(raw);
   expect(old.version).toBe(20);
-  expect(deserialise(raw)).toEqual({ ok: true, state: { ...old, version: SAVE_VERSION, daily: newDailyFlour() } });
+  expect(deserialise(raw)).toEqual({ ok: true, state: { ...old, version: SAVE_VERSION, daily: newDailyFlour(), permanent: { ...old.permanent, festivalStarted: false, festivalMode: false } } });
   const state = newGame(20);
   observeDailyFlour(state, 10); observeDailyFlour(state, 100);
   expect(deserialise(serialise(state))).toEqual({ ok: true, state });
@@ -40,7 +83,7 @@ test("save: actual version 18 migrates to disabled automation and strict setting
   const raw = readFileSync(new URL("./fixtures/save-v18.json", import.meta.url), "utf8");
   const old = JSON.parse(raw);
   expect(old.version).toBe(18);
-  const expected = { ...old, daily: newDailyFlour(), milestones: newMilestones(), version: SAVE_VERSION, automation: newAutomation() };
+  const expected = { ...old, daily: newDailyFlour(), milestones: newMilestones(), version: SAVE_VERSION, automation: newAutomation(), permanent: { ...old.permanent, festivalStarted: false, festivalMode: false } };
   expect(deserialise(raw)).toEqual({ ok: true, state: expected });
   expected.automation.ratios.miller = 123;
   expected.automation.bakersTimer = true;
@@ -59,7 +102,7 @@ test("save: actual version 17 migrates to empty Trial records and rewards", () =
   const raw = readFileSync(new URL("./fixtures/save-v17.json", import.meta.url), "utf8");
   const old = JSON.parse(raw);
   expect(old.version).toBe(17);
-  const expected = { ...old, daily: newDailyFlour(), milestones: newMilestones(), automation: newAutomation(), version: SAVE_VERSION, trialClass: null, trialRecords: {}, permanent: { ...old.permanent, trialsWon: [] } };
+  const expected = { ...old, daily: newDailyFlour(), milestones: newMilestones(), automation: newAutomation(), version: SAVE_VERSION, trialClass: null, trialRecords: {}, permanent: { ...old.permanent, trialsWon: [], festivalStarted: false, festivalMode: false } };
   expect(deserialise(raw)).toEqual({ ok: true, state: expected });
   expect(deserialise(serialise(expected))).toEqual({ ok: true, state: expected });
   expect(deserialise(JSON.stringify({ ...old, trialClass: null })))
@@ -74,7 +117,7 @@ test("save: version 16 keeps the rack and opens an empty Bakery", () => {
   const old = JSON.parse(raw);
   expect(old.version).toBe(16);
   expect(old.permanent.loaves).toEqual([{ id: 1, kind: "Boule", size: 10, motherClaimed: 33 }]);
-  const expected = { ...old, daily: newDailyFlour(), milestones: newMilestones(), automation: newAutomation(), version: SAVE_VERSION, activeTrial: null, trialClass: null, trialRecords: {}, permanent: { ...old.permanent, bakeryWindow: [], arrangements: [], breadLineKind: null, trialsWon: [] } };
+  const expected = { ...old, daily: newDailyFlour(), milestones: newMilestones(), automation: newAutomation(), version: SAVE_VERSION, activeTrial: null, trialClass: null, trialRecords: {}, permanent: { ...old.permanent, bakeryWindow: [], arrangements: [], breadLineKind: null, trialsWon: [], festivalStarted: false, festivalMode: false } };
   expect(deserialise(raw)).toEqual({ ok: true, state: expected });
   expect(deserialise(serialise(expected))).toEqual({ ok: true, state: expected });
   expect(deserialise(JSON.stringify({ ...old, activeTrial: null }))).toMatchObject({ ok: false, problem: "Unknown field activeTrial" });
@@ -423,7 +466,7 @@ test("save: version 14 adds the isolated minute stream", () => {
   const old = JSON.parse(v14);
   expect(deserialise(v14)).toEqual({
     ok: true, state: { ...old, daily: newDailyFlour(), milestones: newMilestones(), automation: newAutomation(), version: SAVE_VERSION, activeTrial: null, trialClass: null, trialRecords: {}, minute: expectedMinute(10 ^ RAISIN_RNG_SALT), feast: emptyFeast,
-      permanent: { ...old.permanent, wall: [], bakeryWindow: [], arrangements: [], breadLineKind: null, trialsWon: [] } },
+      permanent: { ...old.permanent, wall: [], bakeryWindow: [], arrangements: [], breadLineKind: null, trialsWon: [], festivalStarted: false, festivalMode: false } },
   });
 });
 
@@ -432,7 +475,7 @@ test("save: version 15 preserves minute progress and adds an unused Feast and em
   const old = JSON.parse(raw);
   expect(old.version).toBe(15);
   const migrated = deserialise(raw);
-  expect(migrated).toEqual({ ok: true, state: { ...old, daily: newDailyFlour(), milestones: newMilestones(), automation: newAutomation(), version: SAVE_VERSION, activeTrial: null, trialClass: null, trialRecords: {}, feast: emptyFeast, permanent: { ...old.permanent, wall: [], bakeryWindow: [], arrangements: [], breadLineKind: null, trialsWon: [] } } });
+  expect(migrated).toEqual({ ok: true, state: { ...old, daily: newDailyFlour(), milestones: newMilestones(), automation: newAutomation(), version: SAVE_VERSION, activeTrial: null, trialClass: null, trialRecords: {}, feast: emptyFeast, permanent: { ...old.permanent, wall: [], bakeryWindow: [], arrangements: [], breadLineKind: null, trialsWon: [], festivalStarted: false, festivalMode: false } } });
   if (!migrated.ok) throw new Error(migrated.problem);
   expect(deserialise(serialise(migrated.state))).toEqual(migrated);
   expect(deserialise(JSON.stringify({ ...old, feast: emptyFeast }))).toMatchObject({ ok: false, problem: "Unknown field feast" });

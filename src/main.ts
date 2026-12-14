@@ -1,4 +1,5 @@
 import { AUTOSAVE_MS, EXPORT_INTERVAL_MS, MILLISECONDS_PER_SECOND, STEP_SECONDS } from "./core/data";
+import type { NumberStyle } from "./core/format";
 import { newGame } from "./core/state";
 import { activeClock } from "./ui/clock";
 import { createProgress, SAVE_KEY, webLockClaim } from "./ui/progress";
@@ -8,6 +9,7 @@ import "./ui/theme.css";
 import "./ui/game.css";
 
 const APPEARANCE_KEY = "levain.appearance";
+const NUMBER_STYLE_KEY = "levain.numberStyle";
 const EXPORT_KEY = "levain.lastExport";
 const PERSIST_KEY = "levain.persistRequested";
 
@@ -19,6 +21,16 @@ function readAppearance(): Appearance {
     // The current visit can still use the system appearance.
   }
   return "system";
+}
+
+function readNumberStyle(): NumberStyle {
+  try {
+    const stored = localStorage.getItem(NUMBER_STYLE_KEY);
+    if (stored === "suffix" || stored === "scientific") return stored;
+  } catch {
+    // The current visit can still use the default number style.
+  }
+  return "suffix";
 }
 
 function readLastExport(): number {
@@ -54,6 +66,10 @@ if (app) {
     now: feedNow,
     appearance: readAppearance(),
     saveAppearance: choice => localStorage.setItem(APPEARANCE_KEY, choice),
+    numberStyle: readNumberStyle(),
+    saveNumberStyle: choice => localStorage.setItem(NUMBER_STYLE_KEY, choice),
+    nextSeed: () => crypto.getRandomValues(new Uint32Array(1))[0]!,
+    resetProgress: fresh => progress.importProgress(fresh),
     sceneMode: () => ({ hidden: document.hidden, reduced: motion.matches }),
     manageProgress: true,
     takeOver: () => progress.takeover(),

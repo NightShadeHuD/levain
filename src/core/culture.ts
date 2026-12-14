@@ -12,3 +12,4 @@ export function startFeast(state: GameState): boolean {
   state.feast = { used: true, remainingTicks: FEAST_TICKS };
   return true;
 }
+

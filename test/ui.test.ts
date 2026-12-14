@@ -5,8 +5,8 @@ import { newGame } from "../src/core/state";
 import { discoverStrain } from "../src/core/strains";
 import { activeClock } from "../src/ui/clock";
 import { mountGame } from "../src/ui/view";
-import { CELL_THOUGHT_BASE, CELL_THOUGHT_CATALOG, cellThoughtLines, crumbShotText, chroniclePageText } from "../src/ui/text";
-import { CRUMB_SHOTS, CHRONICLE_PAGES } from "../src/core/data";
+import { CELL_THOUGHT_BASE, CELL_THOUGHT_CATALOG, cellThoughtLines, crumbShotText, chroniclePageText, resourceSources, strainBonusLabels, text, trialRewards, trialRules } from "../src/ui/text";
+import { CRUMB_SHOTS, CHRONICLE_PAGES, RESEARCH_NAMES, TABS, TRIAL_NAMES, TRIAL_OPEN_SHELF, TRIAL_TARGET_SHELF } from "../src/core/data";
 import { updateMilestones } from "../src/core/milestones";
 import { paintedCells } from "../src/ui/scene";
 import { UTC_DAY_MS } from "../src/core/data";
@@ -1158,4 +1158,659 @@ test("bake: the page keeps only the research checked in Memory", () => {
   expect(game.snapshot().research).toEqual(["Diastase", "Fermentation"]);
   expect(game.snapshot().permanent.heritage.Memory).toBe(2);
   expect(app.querySelector("#tab-Fridge")).toBeNull();
+});
+
+test("ui: all thirteen unlocked tabs render without unavailable placeholders", () => {
+  const app = root();
+  const state = newGame(1);
+  state.revealed = [...TABS];
+  mountGame(app, { state, now: () => 1000 });
+  const tabs = Array.from(app.querySelectorAll('[role="tab"]'), tab => tab.textContent);
+  expect(tabs).toEqual([...TABS]);
+  for (const name of TABS) {
+    control(app, name).click();
+    expect(control(app, name).getAttribute("aria-selected")).toBe("true");
+    expect(app.querySelector("h2")?.textContent).toBe(name === "Jar" ? "The starter" : name);
+    expect(app.textContent).not.toContain(text.panelUnavailable);
+  }
+});
+
+test("ui: Strains panel moves, scraps and rerolls with exact spore costs", () => {
+  const app = root();
+  const state = newGame(1);
+  state.revealed.push("Strains");
+  state.permanent.heritage.Lineage = 1;
+  state.permanent.spores = 30;
+  const first = discoverStrain(state, 5)!;
+  const second = discoverStrain(state, 5)!;
+  const third = discoverStrain(state, 5)!;
+  const game = mountGame(app, { state, now: () => 1000 });
+  control(app, "Strains").click();
+
+  expect(app.textContent).toContain("30 spores available.");
+  expect(app.textContent).toContain("Active: 0 / 2 · Keepsakes: 0 / 1 · Shelf: 3 / 20");
+  expect(app.querySelectorAll(".strain-list")).toHaveLength(3);
+
+  const firstCard = Array.from(app.querySelectorAll<HTMLElement>(".strain-list .item"))
+    .find(card => card.textContent?.includes(first.strain.name))!;
+  expect(firstCard.textContent).toContain(first.strain.tier);
+  const firstBonus = first.strain.bonuses[0]!;
+  const initialRerollLabel = `Reroll +${firstBonus.percent}% ${strainBonusLabels[firstBonus.kind]} (10 spores)`;
+  const rerollButton = control(firstCard, initialRerollLabel);
+  expect(rerollButton.disabled).toBe(false);
+  rerollButton.click();
+
+  expect(state.permanent.spores).toBe(20);
+  expect(first.strain.rerolls).toBe(1);
+  const rerolledCard = Array.from(app.querySelectorAll<HTMLElement>(".strain-list .item"))
+    .find(card => card.textContent?.includes(first.strain.name))!;
+  const updatedBonus = first.strain.bonuses[0]!;
+  const secondReroll = control(rerolledCard, `Reroll +${updatedBonus.percent}% ${strainBonusLabels[updatedBonus.kind]} (20 spores)`);
+  expect(secondReroll.disabled).toBe(false);
+  secondReroll.click();
+  expect(state.permanent.spores).toBe(0);
+  expect(first.strain.rerolls).toBe(2);
+  const exhaustedCard = Array.from(app.querySelectorAll<HTMLElement>(".strain-list .item"))
+    .find(card => card.textContent?.includes(first.strain.name))!;
+  const thirdBonus = first.strain.bonuses[0]!;
+  expect(control(exhaustedCard, `Reroll +${thirdBonus.percent}% ${strainBonusLabels[thirdBonus.kind]} (40 spores)`).disabled).toBe(true);
+
+  control(exhaustedCard, "Activate").click();
+  expect(state.permanent.activeStrains.map(strain => strain.id)).toEqual([first.strain.id]);
+  const secondCard = Array.from(app.querySelectorAll<HTMLElement>(".strain-list .item"))
+    .find(card => card.textContent?.includes(second.strain.name))!;
+  control(secondCard, "Activate").click();
+  expect(state.permanent.activeStrains.map(strain => strain.id)).toEqual([first.strain.id, second.strain.id]);
+
+  const thirdCard = Array.from(app.querySelectorAll<HTMLElement>(".strain-list .item"))
+    .find(card => card.textContent?.includes(third.strain.name))!;
+  expect(control(thirdCard, "Activate").disabled).toBe(true);
+  control(thirdCard, "Keep").click();
+  expect(state.permanent.keepsakeStrains.map(strain => strain.id)).toEqual([third.strain.id]);
+  expect(app.textContent).toContain("Active: 2 / 2 · Keepsakes: 1 / 1 · Shelf: 0 / 20");
+
+  const keptCard = Array.from(app.querySelectorAll<HTMLElement>(".strain-list .item"))
+    .find(card => card.textContent?.includes(third.strain.name))!;
+  const scrapBtn = control(keptCard, `Scrap (+${first.strain.tier === third.strain.tier ? "" : ""}${third.strain.tier === "Common" ? "1 spore" : `${["Common", "Hearty", "Robust", "Ancient", "Legendary"].indexOf(third.strain.tier) + 1} spores`})`);
+  scrapBtn.click();
+  expect(state.permanent.keepsakeStrains).toEqual([]);
+  expect(state.permanent.spores).toBe(["Common", "Hearty", "Robust", "Ancient", "Legendary"].indexOf(third.strain.tier) + 1);
+
+  game.setAccess("reader");
+  const activeCard = Array.from(app.querySelectorAll<HTMLElement>(".strain-list .item"))
+    .find(card => card.textContent?.includes(first.strain.name))!;
+  expect(control(activeCard, "Shelf").disabled).toBe(true);
+});
+
+test("ui: Crumb Shots album shows all forty frames and masks hidden shots", () => {
+  const app = root();
+  const state = newGame(1);
+  state.revealed.push("Crumb Shots");
+  state.milestones.shots.push("fifty-feeds");
+  const game = mountGame(app, { state, now: () => 1000 });
+  control(app, "Crumb Shots").click();
+
+  expect(app.textContent).toContain("1 of 40 earned · +1% flour");
+  const frames = Array.from(app.querySelectorAll<HTMLElement>(".crumb-album figure.crumb-photo"));
+  expect(frames).toHaveLength(40);
+  expect(frames.filter(frame => frame.dataset.state === "earned")).toHaveLength(1);
+  expect(frames.filter(frame => frame.dataset.state === "unearned")).toHaveLength(19);
+  expect(frames.filter(frame => frame.dataset.state === "hidden")).toHaveLength(20);
+
+  const earnedFrame = frames.find(frame => frame.dataset.state === "earned")!;
+  expect(earnedFrame.textContent).toContain("A familiar shadow");
+  expect(earnedFrame.textContent).toContain("Feed the jar 50 times.");
+  expect(earnedFrame.textContent).toContain("Earned");
+
+  const visibleUnearned = frames.find(frame => frame.textContent?.includes("A hundred hellos"))!;
+  expect(visibleUnearned.dataset.state).toBe("unearned");
+  expect(visibleUnearned.textContent).toContain("Not yet earned");
+
+  for (const rule of CRUMB_SHOTS.filter(item => item.hidden)) {
+    expect(app.textContent).not.toContain(crumbShotText[rule.id][0]);
+    expect(app.textContent).not.toContain(crumbShotText[rule.id][1]);
+  }
+
+  state.milestones.shots.push("cold-tenth");
+  game.advance(0);
+  expect(app.textContent).toContain("2 of 40 earned · +2% flour");
+  expect(app.textContent).toContain("Bring a scarf");
+  expect(app.textContent).toContain("Clear shelf 10 without owning a Warm Spot.");
+});
+
+test("ui: Settings persists number style and requires confirmation before hard reset", async () => {
+  const app = root();
+  const state = newGame(1);
+  state.resources.flour = 1_500_000;
+  state.permanent.bakes = 3;
+  state.revealed.push("Settings");
+  const saveNumberStyle = vi.fn();
+  const resetProgress = vi.fn(async (fresh: typeof state) => {
+    game.accept(fresh);
+    return true;
+  });
+  const game = mountGame(app, {
+    state,
+    now: () => 1000,
+    numberStyle: "suffix",
+    saveNumberStyle,
+    nextSeed: () => 42,
+    resetProgress,
+  });
+
+  expect(app.textContent).toContain("1.50M");
+  control(app, "Settings").click();
+  const selects = app.querySelectorAll("select");
+  const numberSelect = selects[1]!;
+  expect(numberSelect.value).toBe("suffix");
+  numberSelect.value = "scientific";
+  numberSelect.dispatchEvent(new Event("change", { bubbles: true }));
+  expect(saveNumberStyle).toHaveBeenCalledWith("scientific");
+  control(app, "Jar").click();
+  expect(app.textContent).toContain("1.50e6");
+
+  control(app, "Settings").click();
+  const resetStart = control(app, "Reset save");
+  const resetConfirm = control(app, "Confirm hard reset");
+  const resetCancel = control(app, "Cancel reset");
+  expect(resetConfirm.hidden).toBe(true);
+  expect(resetCancel.hidden).toBe(true);
+
+  resetStart.click();
+  expect(resetProgress).not.toHaveBeenCalled();
+  expect(game.snapshot().permanent.bakes).toBe(3);
+  expect(app.querySelector('[role="status"]')?.textContent).toContain(text.hardResetWarning);
+  expect(resetConfirm.hidden).toBe(false);
+  expect(resetCancel.hidden).toBe(false);
+
+  resetCancel.click();
+  expect(resetConfirm.hidden).toBe(true);
+  expect(resetStart.hidden).toBe(false);
+  expect(game.snapshot().permanent.bakes).toBe(3);
+
+  resetStart.click();
+  resetConfirm.click();
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(resetProgress).toHaveBeenCalledTimes(1);
+  expect(resetProgress.mock.calls[0]?.[0].permanent.bakes).toBe(0);
+  expect(resetProgress.mock.calls[0]?.[0].resources.flour).toBe(0);
+  expect(game.snapshot().permanent.bakes).toBe(0);
+  expect(control(app, "Jar").getAttribute("aria-selected")).toBe("true");
+  expect(app.querySelector('[role="status"]')?.textContent).toBe(text.hardResetDone);
+
+  const localApp = root();
+  const localState = newGame(2);
+  localState.permanent.bakes = 5;
+  const localGame = mountGame(localApp, { state: localState, now: () => 1000, nextSeed: () => 99 });
+  control(localApp, "Settings").click();
+  control(localApp, "Reset save").click();
+  control(localApp, "Confirm hard reset").click();
+  expect(localGame.snapshot().permanent.bakes).toBe(0);
+  expect(control(localApp, "Jar").getAttribute("aria-selected")).toBe("true");
+});
+
+test("ui: Trials panel lists rules and permanent rewards for every trial", () => {
+  const app = root();
+  const state = newGame(1);
+  state.revealed.push("Trials");
+  mountGame(app, { state, now: () => 1000 });
+  control(app, "Trials").click();
+  for (const trial of TRIAL_NAMES) {
+    expect(app.textContent).toContain(trial);
+    expect(app.textContent).toContain(`opens at best shelf ${TRIAL_OPEN_SHELF[trial]}`);
+    expect(app.textContent).toContain(`clear shelf ${TRIAL_TARGET_SHELF[trial]} to win`);
+    expect(app.textContent).toContain(trialRules[trial]);
+    expect(app.textContent).toContain(trialRewards[trial]);
+  }
+});
+
+test("ui: browser restores number style and hard reset persists a fresh jar", async () => {
+  vi.useFakeTimers();
+  vi.resetModules();
+  localStorage.setItem("levain.numberStyle", "scientific");
+  const request = vi.fn(async (_name, _options, run) => run({ name: "levain.writer", mode: "exclusive" }));
+  Object.defineProperty(browser.navigator, "locks", { value: { request } });
+  vi.stubGlobal("BroadcastChannel", class { addEventListener() {} });
+  const app = root();
+  app.id = "app";
+  await import("../src/main");
+  await Promise.resolve();
+  expect(app.dataset.access).toBe("writer");
+
+  control(app, "Feed the jar").click();
+  control(app, "Settings").click();
+  const numberSelect = app.querySelectorAll("select")[1]!;
+  expect(numberSelect.value).toBe("scientific");
+  numberSelect.value = "suffix";
+  numberSelect.dispatchEvent(new Event("change", { bubbles: true }));
+  expect(localStorage.getItem("levain.numberStyle")).toBe("suffix");
+
+  control(app, "Reset save").click();
+  control(app, "Confirm hard reset").click();
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(control(app, "Jar").getAttribute("aria-selected")).toBe("true");
+  expect(JSON.parse(localStorage.getItem("levain.save")!).resources.flour).toBe(0);
+});
+
+test("ui: multi-tick advance awards cell and murmur Crumb Shots mid-step", () => {
+  const cellState = newGame(1);
+  cellState.cells = 99;
+  cellState.housing = 200;
+  cellState.resources.sugar = 500;
+  const cellGame = mountGame(root(), { state: cellState, now: () => 1000 });
+  cellGame.advance(5);
+  expect(cellState.cells).toBeGreaterThanOrEqual(100);
+  expect(cellState.milestones.shots).toContain("hundred-cells");
+
+  const murmurState = newGame(2);
+  murmurState.cells = 10;
+  murmurState.housing = 10;
+  murmurState.jobs.ponderer = 10;
+  murmurState.murmursEver = 999;
+  murmurState.resources.murmurs = 999;
+  const murmurGame = mountGame(root(), { state: murmurState, now: () => 1000 });
+  murmurGame.advance(2);
+  expect(murmurState.murmursEver).toBeGreaterThanOrEqual(1000);
+  expect(murmurState.milestones.shots).toContain("thousand-murmurs");
+});
+
+test("ui: Harvest Festival shows the final Chronicle page, credits and new Monarch lines", () => {
+  const app = root();
+  const state = newGame(26);
+  state.research.push("Diastase", "Fermentation", "Symbiosis", "Acid Wall", "Writing in Foam");
+  state.revealed.push("Fridge", "Chronicle");
+  state.guardTarget = 5;
+  state.permanent.festivalStarted = true;
+  state.permanent.festivalMode = true;
+  state.milestones.pages.push("harvest-festival");
+  Object.assign(state.fridge, { shelf: 5, jar: 10, moldHp: 0.1 });
+
+  const game = mountGame(app, { state, now: () => 1000 });
+  const card = app.querySelector('[aria-labelledby="festival-title"]')!;
+  expect(card).not.toBeNull();
+  expect(card.textContent).toContain(text.festivalTitle);
+  expect(card.textContent).toContain(text.festivalStory);
+  expect(card.textContent).toContain(chroniclePageText["harvest-festival"]);
+  expect(card.textContent).toContain(text.festivalCredits);
+
+  control(app, text.festivalContinue).click();
+  expect(card.isConnected).toBe(false);
+
+  control(app, "Fridge").click();
+  expect(app.textContent).toContain(text.festivalLocation);
+  expect(app.textContent).toContain(text.festivalMonarchs[0]!.arrival);
+  expect(app.textContent).not.toContain(text.monarchs[0]!.arrival);
+
+  game.advance(0.1);
+  expect(app.textContent).toContain(text.festivalMonarchs[0]!.fell);
+
+  control(app, text.festivalModeToggle(true)).click();
+  expect(state.permanent.festivalMode).toBe(false);
+  expect(app.textContent).toContain(text.monarchs[0]!.fell);
+  expect(app.textContent).not.toContain(text.festivalMonarchs[0]!.fell);
+});
+
+function accessibleName(app: HTMLElement, element: HTMLElement): string {
+  const aria = element.getAttribute("aria-label")?.trim();
+  if (aria) return aria;
+  const labelledBy = element.getAttribute("aria-labelledby")?.trim();
+  if (labelledBy) {
+    const labelText = labelledBy.split(/\s+/).map(id => app.querySelector(`#${id}`)?.textContent?.trim() ?? "").join(" ").trim();
+    if (labelText) return labelText;
+  }
+  if (element.id) {
+    const explicit = app.querySelector(`label[for="${element.id}"]`)?.textContent?.trim();
+    if (explicit) return explicit;
+  }
+  const wrapping = element.closest("label");
+  if (wrapping) {
+    const directText = Array.from(wrapping.childNodes)
+      .filter(node => node.nodeType === 3 || (node instanceof HTMLElement && !node.matches("input, select, textarea, output")))
+      .map(node => node.textContent?.trim() ?? "")
+      .join(" ")
+      .trim();
+    if (directText) return directText;
+  }
+  return element.textContent?.trim() ?? "";
+}
+
+test("ui: every control is labelled and reachable", () => {
+  const app = root();
+  const state = newGame(27);
+  state.revealed = [...TABS];
+  state.research = [...RESEARCH_NAMES];
+  state.bestShelf = 30;
+  state.flavor = 250;
+  state.activeTrial = "Rye";
+  state.minute.raisin.pending = true;
+  state.permanent.bakes = 20;
+  state.permanent.mother = 100;
+  state.permanent.spores = 50;
+  state.permanent.festivalStarted = true;
+  state.permanent.heritage.Lineage = 1;
+  state.permanent.loaves.push({ id: 1, kind: "Boule", size: 10, motherClaimed: 20 });
+  state.permanent.bakeryWindow.push({ slot: 0, loaf: { id: 2, kind: "Miche", size: 8, motherClaimed: 15 } });
+  Object.assign(state.fridge, { shelf: 21, jar: 5, bankedMother: 30, losses: 3, lastLoss: { attack: 3, maxHp: 30 } });
+  const firstStrain = discoverStrain(state, 5)!;
+  const secondStrain = discoverStrain(state, 5)!;
+  mountGame(app, { state, now: () => 1000 });
+
+  for (const name of TABS) {
+    control(app, name).click();
+    const visibleControls = Array.from(app.querySelectorAll<HTMLElement>("button, input, select, textarea, a"))
+      .filter(node => !node.closest("[hidden]"));
+    for (const node of visibleControls) {
+      expect(accessibleName(app, node), `missing label on <${node.tagName.toLowerCase()}> in ${name}`).not.toBe("");
+      if (node.getAttribute("role") === "tab") {
+        expect(node.tabIndex).toBe(node.getAttribute("aria-selected") === "true" ? 0 : -1);
+      } else {
+        expect(node.tabIndex, `unreachable <${node.tagName.toLowerCase()}> in ${name}`).toBeGreaterThanOrEqual(0);
+      }
+    }
+  }
+
+  control(app, "Jar").focus();
+  control(app, "Jar").dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true }));
+  expect(document.activeElement).toBe(control(app, "Settings"));
+  expect(control(app, "Settings").getAttribute("aria-selected")).toBe("true");
+
+  control(app, "Settings").dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true }));
+  expect(document.activeElement).toBe(control(app, "Jar"));
+  expect(control(app, "Jar").getAttribute("aria-selected")).toBe("true");
+
+  control(app, "Strains").click();
+  const panel = app.querySelector<HTMLElement>('[role="tabpanel"]')!;
+  const strainCards = Array.from(panel.querySelectorAll<HTMLElement>(".strain-list .item"));
+  expect(strainCards).toHaveLength(2);
+  for (const card of strainCards) {
+    for (const btn of Array.from(card.querySelectorAll("button"))) {
+      const aria = btn.getAttribute("aria-label") ?? "";
+      expect(aria).toMatch(new RegExp(`${firstStrain.strain.name}|${secondStrain.strain.name}`));
+    }
+  }
+
+  const firstCard = strainCards.find(card => card.textContent?.includes(firstStrain.strain.name))!;
+  const rerollBtn = firstCard.querySelector<HTMLButtonElement>("button")!;
+  rerollBtn.focus();
+  rerollBtn.click();
+  expect(panel.contains(document.activeElement)).toBe(true);
+
+  const updatedFirstCard = Array.from(panel.querySelectorAll<HTMLElement>(".strain-list .item"))
+    .find(card => card.textContent?.includes(firstStrain.strain.name))!;
+  const activateBtn = control(updatedFirstCard, text.strainActivate);
+  activateBtn.focus();
+  activateBtn.click();
+  expect(panel.contains(document.activeElement)).toBe(true);
+
+  const activeFirstCard = Array.from(panel.querySelectorAll<HTMLElement>(".strain-list .item"))
+    .find(card => card.textContent?.includes(firstStrain.strain.name))!;
+  const scrapBtn = Array.from(activeFirstCard.querySelectorAll<HTMLButtonElement>("button"))
+    .find(btn => btn.textContent?.startsWith("Scrap"))!;
+  scrapBtn.focus();
+  scrapBtn.click();
+  expect(panel.contains(document.activeElement)).toBe(true);
+  expect(document.activeElement).not.toBe(document.body);
+});
+
+test("ui: numeric summaries expose keyboard-focusable exact value and source tooltips", () => {
+  const app = root();
+  const state = newGame(28);
+  state.revealed = ["Jar", "Fridge", "Bake", "Heritage", "Strains", "Bakery", "Crumb Shots"];
+  state.research.push("Diastase", "Fermentation", "Symbiosis", "Acid Wall");
+  state.bestShelf = 11;
+  state.flavor = 250;
+  Object.assign(state.fridge, { shelf: 11, bankedMother: 1234.5 });
+  state.permanent.mother = 1234.5;
+  state.permanent.spores = 1_500_000;
+  state.permanent.loaves.push(
+    { id: 1, kind: "Boule", size: 10, motherClaimed: 20 },
+    { id: 2, kind: "Miche", size: 12, motherClaimed: 25 },
+  );
+  state.milestones.shots.push("fifty-feeds", "cold-tenth");
+  mountGame(app, { state, now: () => 1000 });
+
+  function checkSummary(tab: typeof TABS[number], expectedReading: string, expectedExact: string, expectedSource: string) {
+    control(app, tab).click();
+    const panel = app.querySelector<HTMLElement>('[role="tabpanel"]')!;
+    const reading = Array.from(panel.querySelectorAll<HTMLOutputElement>(".reading-wrap output.reading"))
+      .find(node => node.textContent?.includes(expectedReading));
+    expect(reading, `missing .reading-wrap output.reading in ${tab}`).toBeDefined();
+    expect(reading!.tabIndex).toBe(0);
+    reading!.focus();
+    expect(document.activeElement).toBe(reading);
+    const tipId = reading!.getAttribute("aria-describedby");
+    expect(tipId).toBeTruthy();
+    const tip = panel.querySelector<HTMLElement>(`#${tipId!}`);
+    expect(tip).not.toBeNull();
+    expect(tip!.classList.contains("exact")).toBe(true);
+    expect(tip!.textContent).toContain(expectedExact);
+    expect(tip!.textContent).toContain(expectedSource);
+  }
+
+  checkSummary("Fridge", "1,234 Mother banked", "1234.5", text.bankedMotherSource);
+  checkSummary("Bake", "1,234 Mother banked", "1234.5", text.bankedMotherSource);
+  checkSummary("Heritage", "1,234 Mother available.", "1234.5", text.motherSource);
+  checkSummary("Strains", "1.50M spores available.", "1500000", text.sporesSource);
+  checkSummary("Bakery", "2 loaves on the rack.", "2", text.rackSource);
+  checkSummary("Crumb Shots", "2 of 40 earned · +2% flour", "2 of 40", text.shotBonus);
+
+  const hudItems = Array.from(app.querySelectorAll<HTMLElement>(".hud-bar .hud-item"));
+  expect(hudItems.length).toBe(8);
+  for (const item of hudItems) {
+    expect(item.tabIndex).toBe(0);
+    const tipId = item.getAttribute("aria-describedby");
+    expect(tipId).toBeTruthy();
+    const tip = app.querySelector<HTMLElement>(`#${tipId!}`);
+    expect(tip).not.toBeNull();
+    expect(tip!.classList.contains("exact")).toBe(true);
+    expect(item.title).toBe(tip!.textContent);
+  }
+  expect(app.querySelector("#hud-exact-mother")?.textContent).toContain("1234.5 Mother");
+  expect(app.querySelector("#hud-exact-mother")?.textContent).toContain(text.motherSource);
+  expect(app.querySelector("#hud-exact-flavor")?.textContent).toContain("250 Flavor");
+  expect(app.querySelector("#hud-exact-flavor")?.textContent).toContain(text.flavorSource);
+  expect(app.querySelector("#hud-exact-shelf")?.textContent).toContain("Shelf 11, jar 1 of 10");
+  expect(app.querySelector("#hud-exact-shelf")?.textContent).toContain(text.shelfSource);
+});
+
+test("ui: worker assignment supports instant buttons and keeps typed input across ticks", () => {
+  const app = root();
+  const state = newGame(29);
+  state.revealed.push("Work");
+  state.cells = 10;
+  state.housing = 10;
+  const game = mountGame(app, { state, now: () => 1000 });
+  control(app, "Work").click();
+  expect(app.textContent).toContain(text.housingFull);
+
+  const plus = app.querySelector<HTMLButtonElement>('button[aria-label="Add 1 Ponderer"]')!;
+  const minus = app.querySelector<HTMLButtonElement>('button[aria-label="Remove 1 Ponderer"]')!;
+  const maxBtn = app.querySelector<HTMLButtonElement>('button[aria-label="Assign max Ponderer"]')!;
+  plus.click();
+  expect(state.jobs.ponderer).toBe(1);
+  minus.click();
+  expect(state.jobs.ponderer).toBe(0);
+  maxBtn.click();
+  expect(state.jobs.ponderer).toBe(10);
+  expect(app.textContent).toContain("10 assigned · +1 Murmurs/s");
+
+  const input = app.querySelector<HTMLInputElement>("#job-ponderer")!;
+  input.value = "0";
+  control(app, "Assign Ponderer").click();
+  expect(state.jobs.ponderer).toBe(0);
+
+  input.focus();
+  input.value = "3";
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  input.blur();
+  expect(document.activeElement).not.toBe(input);
+  game.advance(0.5);
+  expect(input.value).toBe("3");
+  control(app, "Assign Ponderer").click();
+  expect(state.jobs.ponderer).toBe(3);
+  expect(app.textContent).toContain("3 assigned · +0.3 Murmurs/s");
+  expect(app.querySelector(".hud-bar")?.textContent).toContain("(+0.3/s)");
+  const millerPlus = app.querySelector<HTMLButtonElement>('button[aria-label="Add 1 Miller"]')!;
+  millerPlus.click();
+  expect(state.jobs.miller).toBe(1);
+  expect(app.textContent).toContain("1 assigned · +0.4 Flour/s");
+  expect(app.querySelector(".hud-bar")?.textContent).toContain("(+0.4/s)");
+});
+
+test("ui: persistent HUD and dismissible guide track opening progress across tabs", () => {
+  const app = root();
+  const state = newGame(30);
+  const game = mountGame(app, { state, now: () => 1000 });
+  const hud = app.querySelector<HTMLElement>(".hud-bar")!;
+  const guide = app.querySelector<HTMLElement>(".guide-card")!;
+  expect(hud.hidden).toBe(false);
+  expect(guide.hidden).toBe(false);
+  expect(guide.textContent).toContain(text.guidePremise);
+  expect(guide.textContent).toContain(text.guideSteps.feed);
+  const caption = app.querySelector<HTMLElement>(".scene-caption")!;
+  expect(caption.textContent).toBe("Your sourdough jar · 10 / 10 cells · 0 / 500 Flour");
+  expect(caption.tabIndex).toBe(0);
+  const captionTipId = caption.getAttribute("aria-describedby");
+  expect(captionTipId).toBe("scene-caption-exact");
+  const captionTip = app.querySelector<HTMLElement>(`#${captionTipId!}`)!;
+  expect(captionTip.classList.contains("exact")).toBe(true);
+  expect(caption.title).toBe(captionTip.textContent);
+  expect(captionTip.textContent).toContain("10 / 10 cells");
+  expect(captionTip.textContent).toContain("0 / 500 Flour");
+  expect(captionTip.textContent).toContain(text.cellsSource);
+  expect(captionTip.textContent).toContain(resourceSources.flour);
+
+  for (let i = 0; i < 5; i += 1) control(app, "Feed the jar").click();
+  expect(app.querySelector('.panel [role="status"]')?.textContent).toBe("Added 5 flour.");
+  expect(guide.textContent).toContain(text.guideSteps.ponderers);
+
+  control(app, "Work").click();
+  expect(app.querySelector('.panel [role="status"]')?.textContent).toBe("");
+  expect(hud.textContent).toContain("Flour:");
+
+  app.querySelector<HTMLButtonElement>('button[aria-label="Assign max Ponderer"]')!.click();
+  game.advance(10.1);
+  expect(control(app, "Murmurs").dataset.ready).toBe("true");
+  expect(guide.textContent).toContain(text.guideSteps.diastase);
+  control(app, "Murmurs").click();
+  control(app, "Diastase").click();
+  expect(guide.textContent).toContain(text.guideSteps.fermentation);
+  const completed = app.querySelector<HTMLDetailsElement>("details.completed-research")!;
+  expect(completed.querySelector("summary")?.textContent).toBe("Completed research (1)");
+  expect(completed.textContent).toContain("Diastase");
+
+  control(app, text.hideGuide).click();
+  expect(guide.hidden).toBe(true);
+  control(app, text.showGuide).click();
+  expect(guide.hidden).toBe(false);
+});
+
+test("ui: Bakery preserves focus across ticks and Neglect explains blocked Feed", () => {
+  const app = root();
+  const state = newGame(31);
+  state.revealed.push("Bakery");
+  state.activeTrial = "Neglect";
+  state.trialClass = "Neglect";
+  state.milestones.shots.push("fifty-feeds");
+  state.permanent.loaves.push({ id: 17, kind: "Boule", size: 10, motherClaimed: 37.5 });
+  state.permanent.bakeryWindow.push({ slot: 0, loaf: { id: 18, kind: "Miche", size: 4, motherClaimed: 12 } });
+  const game = mountGame(app, { state, now: () => 1000 });
+
+  expect(control(app, "Feed the jar").disabled).toBe(true);
+  expect(app.textContent).toContain(text.neglectFeedDisabled);
+
+  const award = app.querySelector<HTMLElement>(".shot-award")!;
+  expect(award.hidden).toBe(false);
+  control(award, text.dismissShot).click();
+  expect(award.hidden).toBe(true);
+
+  control(app, "Bakery").click();
+  const arrangementItems = Array.from(app.querySelectorAll<HTMLLIElement>('[role="tabpanel"] ul li'))
+    .map(item => item.textContent ?? "");
+  expect(arrangementItems.some(line => line.includes("The Market Stall · not yet completed: "))).toBe(true);
+  for (const line of arrangementItems) expect(line).not.toContain("—");
+  const slotBtn = control(app, "Window cell 1: Miche, size 4");
+  slotBtn.focus();
+  expect(document.activeElement).toBe(slotBtn);
+  game.advance(0.5);
+  expect(document.activeElement).toBe(slotBtn);
+
+  slotBtn.click();
+  const updatedSlot = control(app, "Window cell 1: Miche, size 4");
+  expect(updatedSlot.getAttribute("aria-pressed")).toBe("true");
+  control(app, text.bakerySellStart).click();
+  expect(control(app, text.bakeryCancelSale).hidden).toBe(false);
+  control(app, text.bakeryCancelSale).click();
+  expect(control(app, text.bakerySellStart).hidden).toBe(false);
+});
+
+test("ui: Bake keeps selections across research and Strains focus avoids Reroll", () => {
+  const app = root();
+  const state = newGame(32);
+  state.revealed.push("Bake", "Trials", "Strains", "Heritage");
+  state.research.push("Diastase", "Fermentation", "Symbiosis", "Acid Wall");
+  state.bestShelf = 30;
+  state.fridge.shelf = 11;
+  state.permanent.bakes = 1;
+  state.permanent.heritage.Memory = 4;
+  state.permanent.heritage.Lineage = 1;
+  state.permanent.mother = 5000;
+  state.permanent.heritage.Appetite = 20;
+  state.permanent.spores = 50;
+  const firstStrain = discoverStrain(state, 5)!;
+  const secondStrain = discoverStrain(state, 5)!;
+  const game = mountGame(app, { state, now: () => 1000 });
+
+  control(app, "Trials").click();
+  control(app, text.openBakeTab).click();
+  expect(control(app, "Bake").getAttribute("aria-selected")).toBe("true");
+
+  const checkboxes = Array.from(app.querySelectorAll<HTMLInputElement>(".memory-option input"));
+  for (const box of checkboxes) box.click();
+  const choice = app.querySelector<HTMLSelectElement>('select[aria-label="Next batch"]')!;
+  choice.value = "Neglect";
+  choice.dispatchEvent(new Event("change", { bubbles: true }));
+  control(app, "Bake this batch").click();
+
+  state.research.push("Hydration");
+  game.advance(0.1);
+  expect(choice.value).toBe("Neglect");
+  expect(control(app, "Confirm bake").hidden).toBe(false);
+
+  const acidWall = Array.from(app.querySelectorAll<HTMLLabelElement>(".memory-option"))
+    .find(label => label.textContent === "Acid Wall")!.querySelector("input")!;
+  acidWall.click();
+  expect(choice.value).toBe("");
+  expect(app.querySelector('.panel [role="status"]')?.textContent).toBe(text.neglectDeselected);
+
+  control(app, "Strains").click();
+  const firstCard = Array.from(app.querySelectorAll<HTMLElement>(".strain-list .item"))
+    .find(card => card.textContent?.includes(firstStrain.strain.name))!;
+  const activate = control(firstCard, text.strainActivate);
+  activate.focus();
+  activate.click();
+  expect(secondStrain.strain.name).toBeTruthy();
+  const activeElement = document.activeElement as HTMLElement | null;
+  expect(activeElement?.dataset.focusKey ?? "").not.toContain(":reroll:");
+
+  control(app, "Heritage").click();
+  const appetite = control(app, "Buy Appetite");
+  const quote = app.querySelector(`#${appetite.getAttribute("aria-describedby")}`);
+  expect(quote?.textContent).toBe("2,022 Mother");
+
+  state.permanent.bakes = 20;
+  state.revealed.push("Settings");
+  control(app, "Settings").click();
+  const target = app.querySelector<HTMLInputElement>('input[aria-label="Bake automatically at shelf"]')!;
+  target.focus();
+  target.value = "25";
+  target.dispatchEvent(new Event("input", { bubbles: true }));
+  target.blur();
+  game.advance(0.5);
+  expect(target.value).toBe("25");
+  target.value = "9";
+  target.dispatchEvent(new Event("change", { bubbles: true }));
+  expect(app.querySelector('.panel [role="status"]')?.textContent).toBe(text.invalidBakeShelf(10));
 });
