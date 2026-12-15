@@ -11,7 +11,7 @@ import {
   MAX_HYDRATION, MIN_HYDRATION, FORAY_JARS, FORAY_RESEARCH, MONARCH_NAMES, MORALE_STRENGTH_FACTOR, MOTHER_FIRST_SHELF, PERCENT_SCALE,
   RESEARCH, RESEARCH_NAMES, RESOURCE_NAMES, SAVE_MAX_BYTES, SECONDS_PER_MINUTE, MICROS_PER_SECOND, STARTING_CELLS,
   STEP_MICROS, STEP_SECONDS, STRAIN_SHELF_LIMIT, TANG_HYDRATION_BASE, VALUE_CAP, WORKER_JOBS, TRIAL_NAMES, TRIAL_OPEN_SHELF, TRIAL_TARGET_SHELF,
-  type CrumbShotId, type HeritageName, type Job, type LoafKind, type ResearchName, type Tab, type Trial,
+  type BuildingName, type CrumbShotId, type HeritageName, type Job, type LoafKind, type ResearchName, type Tab, type Trial,
 } from "../core/data";
 import { projectedDoctrine } from "../core/doctrine";
 import { formatAmount, formatCost, type NumberStyle } from "../core/format";
@@ -35,7 +35,7 @@ import { claimDailyFlour, dailyKind, observeDailyFlour } from "../core/daily";
 import { AWAY_GAP_SECONDS, DAILY_FLOUR, UTC_DAY_MS, MILLISECONDS_PER_SECOND } from "../core/data";
 import type { Access } from "./progress";
 import { fridgeEncounter, isPaintedCellHit, JAR_HEIGHT, JAR_WIDTH, jarTimeline, makeJarPainter, paintedCells } from "./scene";
-import { appearanceLabels, bakeryArrangementInfo, buildingBenefits, cellThoughtLines, heritageEffectLabels, jobDescriptions, jobLabels, panelIntros, researchBenefits,
+import { appearanceLabels, bakeryArrangementInfo, buildingBenefits, buildingShortEffects, cellThoughtLines, heritageEffectLabels, jobDescriptions, jobLabels, panelIntros, researchBenefits, researchShortEffects,
   resourceLabels, resourceSources, strainBonusLabels, tabLabels, text, crumbShotText, chroniclePageText, trialRewards, trialRules } from "./text";
 
 export type Appearance = keyof typeof appearanceLabels;
@@ -199,6 +199,109 @@ export function guideStep(state: GameState): { step: number | null; header: stri
   return make(6, "acidWall");
 }
 
+const STEP_CRITICAL_RESEARCH: readonly ResearchName[] = ["Diastase", "Fermentation", "Symbiosis", "Acid Wall"];
+const MID_RUN_RESEARCH: readonly ResearchName[] = [
+  "Stretch and Fold", "Autolyse", "Hydration", "Grinding Stones", "Levain Build",
+  "Gluten Weaving", "Scoring", "Lamination", "Writing in Foam", "Cartography",
+  "Banneton", "Open Crumb", "Cold Proof", "Oven Spring",
+];
+
+function firstAffordableBuilding(state: GameState): BuildingName | null {
+  const order: readonly BuildingName[] = state.buildings.Bubble === 0 || state.cells >= state.housing
+    ? ["Bubble", "Gluten Hall", "Crumb Cathedral", "Bran Mill", "Warm Spot", "Pantry", "Archive", "Acid Bastion"]
+    : ["Bubble", "Gluten Hall", "Bran Mill", "Pantry", "Warm Spot", "Archive", "Acid Bastion", "Crumb Cathedral"];
+  for (const name of order) {
+    if (state.activeTrial === "Rye" && (name === "Gluten Hall" || name === "Crumb Cathedral")) continue;
+    if (!hasResearch(state, BUILDINGS[name].research)) continue;
+    if (buildingPrices(state, name).every(({ resource, price }) => canAfford(state.resources[resource], price))) {
+      return name;
+    }
+  }
+  return null;
+}
+
+function firstAffordableResearch(state: GameState, list: readonly ResearchName[]): ResearchName | null {
+  for (const name of list) {
+    if (hasResearch(state, name)) continue;
+    const { requires } = RESEARCH[name];
+    if (requires && !hasResearch(state, requires)) continue;
+    const cost = researchCost(state, name);
+    if (canAfford(state.resources[cost.resource], cost.amount)) return name;
+  }
+  return null;
+}
+
+export function guideCoach(state: GameState, formatCount: (value: number) => string): { tip: string; jumpTab: Tab | null } {
+  if (state.permanent.bakes >= 1) {
+    const boughtHeritage = Object.values(state.permanent.heritage).some(value => value > 0);
+    const pendingFirstLoaf = state.permanent.bakeryWindow.length === 0 && state.permanent.loaves.length > 0;
+    if (!boughtHeritage) return { tip: text.guideTipHeritageBuy, jumpTab: "Heritage" };
+    if (pendingFirstLoaf) return { tip: text.guideTipBakeryPlace, jumpTab: "Bakery" };
+    if (state.permanent.loaves.length > 0 && state.permanent.bakeryWindow.length < bakerySlotLimit(state)) {
+      return { tip: text.guideTipLoafWaiting, jumpTab: "Bakery" };
+    }
+    const activeMax = activeStrainLimit(state.permanent.bakes, state.permanent.trialsWon.includes("Contamination"));
+    if (state.permanent.strainShelf.length > 0 && state.permanent.activeStrains.length < activeMax) {
+      return { tip: text.guideTipStrainWaiting, jumpTab: "Strains" };
+    }
+  }
+  if (mayBake(state) && state.permanent.bakes === 0) {
+    return { tip: text.guideTipBakeReady, jumpTab: "Bake" };
+  }
+  if (isShown(state, "Fridge") && state.fridge.lastLoss && !moraleAllows(state.fridge, proposedSquad(state))) {
+    return { tip: text.guideTipMoraleStop, jumpTab: "Fridge" };
+  }
+  if (!isShown(state, "Work")) {
+    return { tip: text.guideTipFeed, jumpTab: "Jar" };
+  }
+  if (isShown(state, "Murmurs")) {
+    const critical = firstAffordableResearch(state, STEP_CRITICAL_RESEARCH);
+    if (critical) return { tip: text.guideTipResearch(critical, researchShortEffects[critical]), jumpTab: "Murmurs" };
+  }
+  if (isShown(state, "Work") && state.jobs.ponderer === 0 && !hasResearch(state, "Diastase")
+    && state.resources.murmurs < RESEARCH.Diastase.cost.amount && state.activeTrial !== "Neglect") {
+    return { tip: text.guideTipFirstWorkers, jumpTab: "Work" };
+  }
+  if (isShown(state, "Build")) {
+    const building = firstAffordableBuilding(state);
+    if (building) return { tip: text.guideTipBuilding(building, buildingShortEffects[building]), jumpTab: "Build" };
+  }
+  if (isShown(state, "Murmurs")) {
+    const research = firstAffordableResearch(state, MID_RUN_RESEARCH);
+    if (research) return { tip: text.guideTipResearch(research, researchShortEffects[research]), jumpTab: "Murmurs" };
+  }
+  if (isShown(state, "Build") && Math.floor(state.cells) < state.housing && idleCells(state) >= 3) {
+    return { tip: text.guideTipIdleCells(formatCount(Math.floor(idleCells(state)))), jumpTab: "Work" };
+  }
+  if (state.permanent.bakes >= 1) {
+    if (isShown(state, "Trials") && state.activeTrial === null && unlockedTrials(state).length > state.permanent.trialsWon.length) {
+      return { tip: text.guideTipTrialReady, jumpTab: "Trials" };
+    }
+    return { tip: text.guideTipExplore, jumpTab: isShown(state, "Fridge") ? "Fridge" : "Work" };
+  }
+  if (isShown(state, "Fridge") && state.fridge.shelf >= MOTHER_FIRST_SHELF && !mayBake(state)) {
+    return { tip: text.guideTipBankMother, jumpTab: "Fridge" };
+  }
+  if (isShown(state, "Fridge")) {
+    return state.guardTarget === 0
+      ? { tip: text.guideTipFridgeStart, jumpTab: "Fridge" }
+      : { tip: text.guideTipFridgeMarch, jumpTab: "Fridge" };
+  }
+  if (hasResearch(state, "Fermentation") && (state.buildings.Bubble === 0 || state.cells <= STARTING_CELLS)) {
+    return {
+      tip: text.guideTipBubblePrep,
+      jumpTab: state.jobs.enzymer === 0 || state.jobs.fermenter === 0 ? "Work" : "Build",
+    };
+  }
+  if (isShown(state, "Work") && state.jobs.ponderer > 0 && !hasResearch(state, "Acid Wall")) {
+    return { tip: text.guideTipBetweenMurmurs, jumpTab: isShown(state, "Murmurs") ? "Murmurs" : "Work" };
+  }
+  if (isShown(state, "Work") && state.jobs.ponderer === 0 && state.activeTrial !== "Neglect") {
+    return { tip: text.guideTipFirstWorkers, jumpTab: "Work" };
+  }
+  return { tip: text.guideTipBetweenMurmurs, jumpTab: isShown(state, "Murmurs") ? "Murmurs" : "Work" };
+}
+
 export function mountGame(root: HTMLElement, options: GameOptions) {
   let state = options.state;
   let selected: Tab = "Jar";
@@ -284,6 +387,17 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
   guideHeader.append(guideTitle, guideStepTitle);
   const guidePremise = element("p", text.guidePremise, "guide-premise");
   const guideStepEl = element("p", undefined, "guide-step");
+  const guideTipEl = element("p", undefined, "guide-tip");
+  let guideJumpTab: Tab | null = null;
+  const guideJumpBtn = element("button", undefined, "guide-jump");
+  guideJumpBtn.type = "button";
+  guideJumpBtn.addEventListener("click", () => {
+    if (!guideJumpTab || !isShown(state, guideJumpTab)) return;
+    if (selected !== guideJumpTab) status.textContent = "";
+    selected = guideJumpTab;
+    render();
+    tabs.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
+  });
   const guideWhyDetails = element("details", undefined, "guide-why-details");
   const guideWhySummary = element("summary", text.guideWhyToggle);
   const guideWhyEl = element("p", undefined, "guide-why detail");
@@ -294,7 +408,7 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
   guideFreeWorkerBtn.type = "button";
   guideFreeWorkerBtn.addEventListener("click", () => act(() => canPlay() ? freeOneWorker() : text.readOnly));
   guideConstraint.append(guideConstraintText, guideFreeWorkerBtn);
-  guideCard.append(guideHeader, guidePremise, guideStepEl, guideWhyDetails, guideConstraint);
+  guideCard.append(guideHeader, guidePremise, guideStepEl, guideTipEl, guideJumpBtn, guideWhyDetails, guideConstraint);
   if (timeline) sceneStage.append(monarchDialogue, skipRising);
   scene.append(sceneStage, guideCard);
   const returnCard = element("section", undefined, "return-card");
@@ -691,7 +805,7 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
     label.htmlFor = input.id = `job-${job}`;
     const description = element("p", jobDescriptions[job], "detail");
     const summary = element("p", undefined, "detail");
-    const controls = element("div", undefined, "item-controls");
+    const controls = element("div", undefined, "item-controls job-controls");
     input.setAttribute("aria-label", jobLabels[job]);
     let dirty = false;
     input.addEventListener("input", () => { dirty = true; });
@@ -766,16 +880,24 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
     metric(stats, text.idle, () => idleCells(state), text.idleSource);
     if (hasResearch(state, "Fermentation")) resourceMetric(stats, "crackers");
     const housingNotice = element("p", text.housingFull, "detail notice-warn housing-warning");
+    const earlyHousingNotice = element("p", undefined, "detail early-housing-note");
     const zeroIdleNotice = element("div", undefined, "detail notice-warn housing-warning constraint-notice");
     const zeroIdleText = element("span", text.zeroIdleGrowth);
     const freeWorkerBtn = button(text.freeWorker, freeOneWorker);
     zeroIdleNotice.append(zeroIdleText, freeWorkerBtn);
     watch(() => {
-      housingNotice.hidden = state.cells < state.housing;
+      const buildShown = isShown(state, "Build");
+      housingNotice.hidden = state.cells < state.housing || !buildShown;
+      earlyHousingNotice.hidden = state.cells < state.housing || buildShown;
+      earlyHousingNotice.textContent = earlyHousingNotice.hidden
+        ? "" : text.earlyHousingFull(amount(state.cells), amount(state.housing));
+      earlyHousingNotice.title = earlyHousingNotice.hidden
+        ? ""
+        : text.exactWithSource(`${state.cells} / ${state.housing} ${text.cells.toLowerCase()}`, `${text.cellsSource}; ${text.capacitySource}`);
       zeroIdleNotice.hidden = !(state.cells < state.housing && idleCells(state) === 0);
       freeWorkerBtn.hidden = workerCount(state) === 0;
     });
-    panel.append(stats, housingNotice, zeroIdleNotice);
+    panel.append(stats, housingNotice, earlyHousingNotice, zeroIdleNotice);
     const jobsGrid = element("div", undefined, "jobs-grid");
     const jobs: readonly Job[] = [...WORKER_JOBS, "guard"];
     for (const job of jobs) {
@@ -829,7 +951,7 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
       const building = BUILDINGS[name];
       if (!hasResearch(state, building.research)) continue;
       const row = element("div", undefined, "item");
-      const quote = element("p", undefined, "detail");
+      const quote = element("p", undefined, "detail item-cost");
       const actions = element("div", undefined, "item-controls");
       const single = button(text.buy(name), () => buy(state, name) ? text.bought(1, name) : text.insufficient);
       const max = button(text.buyMax(name), () => {
@@ -844,7 +966,7 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
         single.disabled = max.disabled = !prices.every(({ resource, price }) => canAfford(state.resources[resource], price));
       });
       actions.append(single, max);
-      row.append(element("h3", name), element("p", buildingBenefits[name]), quote, actions);
+      row.append(element("h3", name), element("p", buildingBenefits[name], "detail item-desc"), quote, actions);
       buildingsGrid.append(row);
     }
     panel.append(buildingsGrid);
@@ -866,7 +988,7 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
       if (requires && !hasResearch(state, requires)) continue;
       const row = element("div", undefined, "item");
       const own = hasResearch(state, name);
-      const price = element("p", undefined, "detail");
+      const price = element("p", undefined, "detail item-cost");
       const control = button(name, () => buyResearch(state, name) ? text.researched(name) : text.insufficient);
       watch(() => {
         const cost = researchCost(state, name);
@@ -874,7 +996,7 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
         price.title = `${cost.amount} ${resourceLabels[cost.resource]}`;
         control.disabled = own || !canAfford(state.resources[cost.resource], cost.amount);
       });
-      row.append(control, element("p", researchBenefits[name]), price);
+      row.append(control, element("p", researchBenefits[name], "detail item-desc"), price);
       if (own) {
         completedCount += 1;
         completedGrid.append(row);
@@ -1108,6 +1230,7 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
       const next = !state.permanent.festivalMode;
       return setFestivalMode(state, next) ? (next ? text.festivalModeOn : text.festivalModeOff) : text.panelUnavailable;
     });
+    const doctrineBanner = element("p", undefined, "detail notice-warn fridge-doctrine");
     const mold = element("progress");
     mold.setAttribute("aria-label", text.moldHealth);
     const moldReading = element("p", undefined, "detail");
@@ -1115,6 +1238,10 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
     squadBar.setAttribute("aria-label", text.squadHealth);
     const squadReading = element("p", undefined, "detail");
     const fight = element("p");
+    const recoveryBanner = element("div", undefined, "detail notice-warn fridge-recovery");
+    const recoverySummary = element("p");
+    const recoveryDetail = element("p", undefined, "detail");
+    recoveryBanner.append(recoverySummary, recoveryDetail);
     const march = button(text.orderMarch, () => overrideMorale(state) ? text.marchOrdered : text.marchUnavailable);
     const banked = element("p");
     const strainDrop = element("p");
@@ -1164,6 +1291,9 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
       festivalNote.hidden = !state.permanent.festivalMode;
       festivalToggle.hidden = !state.permanent.festivalStarted;
       festivalToggle.textContent = text.festivalModeToggle(state.permanent.festivalMode);
+      const showDoctrinePreview = state.ticks >= DOCTRINE_PREVIEW_TICK && state.doctrine === null;
+      doctrineBanner.hidden = !showDoctrinePreview;
+      doctrineBanner.textContent = showDoctrinePreview ? text.doctrinePreview(projectedDoctrine(state)) : "";
       const names = MONARCH_NAMES.filter((_, index) => state.permanent.monarchGrudges[index]);
       grudges.hidden = grudgeExplain.hidden = names.length === 0;
       grudges.textContent = names.length ? `${text.monarchGrudges} · ${names.join(", ")}` : "";
@@ -1235,6 +1365,81 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
         fight.textContent = text.moraleBlockedStrength(currentStrength, requiredStrength);
       } else fight.textContent = text.waitingGuards(amount(idleCells(state)), amount(guardTarget));
       fight.title = squad ? text.squadFighting(String(squad.guards), String(squad.attack)) : fight.textContent;
+      const moraleStopped = Boolean(last && !moraleAllows(fridge, proposed));
+      recoveryBanner.hidden = !moraleStopped;
+      if (moraleStopped && last) {
+        recoverySummary.textContent = text.moraleRecoveryHeader(amount(moldHp), amount(enemy.hp));
+        recoverySummary.title = text.exactWithSource(
+          text.moraleRecoveryHeader(String(moldHp), String(enemy.hp)),
+          text.moldHealth,
+        );
+        const parts: string[] = [];
+        const exactParts: string[] = [];
+        const previewState = guardTarget > 0 ? state : { ...state, guardTarget: 1 };
+        const basePreview = proposedSquad(previewState);
+        let affordableGearText: string | null = null;
+        let affordableGearExact: string | null = null;
+        let cheapestGearText: string | null = null;
+        let cheapestGearExact: string | null = null;
+        let cheapestCost = Number.POSITIVE_INFINITY;
+        for (const gear of GEAR_NAMES) {
+          const cost = gearCost(state, gear);
+          if (cost === null) continue;
+          const nextGear = proposedSquad(previewState, { ...fridge.gear, [gear]: fridge.gear[gear] + 1 });
+          const stat = gear === "Acid Spears" ? "attack" : "maxHp";
+          const label = stat === "attack" ? text.guardAttack : text.guardMaximum;
+          const price = priceText(cost, "tang");
+          const exactPrice = `${cost} ${resourceLabels.tang}`;
+          if (canAfford(state.resources.tang, cost) && !affordableGearText) {
+            affordableGearText = text.moraleRecoveryGearReady(
+              gear, price, label, detailedAmount(basePreview[stat]), detailedAmount(nextGear[stat]),
+            );
+            affordableGearExact = text.moraleRecoveryGearReady(
+              gear, exactPrice, label, String(basePreview[stat]), String(nextGear[stat]),
+            );
+          }
+          if (cost < cheapestCost) {
+            cheapestCost = cost;
+            cheapestGearText = text.moraleRecoveryGearNext(
+              gear, price, label, detailedAmount(basePreview[stat]), detailedAmount(nextGear[stat]),
+            );
+            cheapestGearExact = text.moraleRecoveryGearNext(
+              gear, exactPrice, label, String(basePreview[stat]), String(nextGear[stat]),
+            );
+          }
+        }
+        if (affordableGearText && affordableGearExact) {
+          parts.push(affordableGearText);
+          exactParts.push(affordableGearExact);
+        } else if (cheapestGearText && cheapestGearExact) {
+          parts.push(cheapestGearText);
+          exactParts.push(cheapestGearExact);
+        }
+        const requiredStrength = Math.min(VALUE_CAP, last.attack * last.maxHp * MORALE_STRENGTH_FACTOR);
+        const perGuard = proposedSquad({ ...state, guardTarget: 1 });
+        const perGuardStrength = perGuard.attack * perGuard.maxHp;
+        if (perGuardStrength > 0) {
+          let neededGuards = Math.max(1, Math.floor(Math.sqrt(requiredStrength / perGuardStrength)));
+          while (neededGuards < Number.MAX_SAFE_INTEGER
+            && ((neededGuards * perGuard.attack) / last.attack) * ((neededGuards * perGuard.maxHp) / last.maxHp) < MORALE_STRENGTH_FACTOR) {
+            neededGuards += 1;
+          }
+          const extraGuards = Math.max(0, neededGuards - guardTarget);
+          if (extraGuards > 0) {
+            parts.push(text.moraleRecoveryGuards(amount(neededGuards), amount(extraGuards)));
+            exactParts.push(text.moraleRecoveryGuards(String(neededGuards), String(extraGuards)));
+          }
+        }
+        recoveryDetail.textContent = parts.join(" ");
+        recoveryDetail.title = exactParts.length
+          ? `${exactParts.join(" ")} (${text.gear}; ${text.cellsSource}).`
+          : "";
+      } else {
+        recoverySummary.textContent = "";
+        recoverySummary.title = "";
+        recoveryDetail.textContent = "";
+        recoveryDetail.title = "";
+      }
       march.hidden = !mayOverrideMorale(state);
       banked.hidden = fridge.bankedMother === 0;
       exactReading(
@@ -1249,7 +1454,7 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
     });
     panel.append(location, festivalNote, festivalToggle);
     if (!timeline) panel.append(monarchDialogue);
-    panel.append(mold, moldReading, squadBar, squadReading, fight, march, banked, strainDrop,
+    panel.append(doctrineBanner, mold, moldReading, squadBar, squadReading, fight, recoveryBanner, march, banked, strainDrop,
       result, split, grudges, grudgeExplain, forayControls,
       assignmentRow("guard"), element("h3", text.gear, "combat-gear-heading"));
     for (const gear of GEAR_NAMES) {
@@ -1475,8 +1680,8 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
     const heritageGrid = element("div", undefined, "cards-grid");
     for (const name of HERITAGE_NAMES) {
       const item = element("div", undefined, "item");
-      const reading = element("p", undefined, "detail");
-      const cost = element("p", undefined, "detail");
+      const reading = element("p", undefined, "detail item-desc");
+      const cost = element("p", undefined, "detail item-cost");
       const control = button(text.buyHeritage(name), () => buyHeritage(state, name) ? text.heritageBought(name) : text.insufficient);
       cost.id = `heritage-${HERITAGE_NAMES.indexOf(name)}-cost`;
       control.setAttribute("aria-describedby", cost.id);
@@ -1874,8 +2079,8 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
       card.append(
         element("h3", trial),
         element("p", `${trial} opens at best shelf ${TRIAL_OPEN_SHELF[trial]}, clear shelf ${TRIAL_TARGET_SHELF[trial]} to win.`, "detail"),
-        element("p", `Rule: ${trialRules[trial]}`),
-        element("p", `Reward: ${trialRewards[trial]}`, "detail"),
+        element("p", `Rule: ${trialRules[trial]}`, "item-desc"),
+        element("p", `Reward: ${trialRewards[trial]}`, "detail item-cost"),
       );
       catalog.append(card);
     }
@@ -2194,7 +2399,10 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
       const required = detailedAmount(target.required);
       const unit = text.goalUnits[target.unit];
       const line = target.label === "Work" && target.unit === "flour"
-        ? text.workGoal(current, required) : text.goalProgress(target.label, current, required, unit);
+        ? text.workGoal(current, required)
+        : target.label.toLowerCase() === unit.toLowerCase()
+          ? text.openGoal(current, required, unit, target.label)
+          : text.goalProgress(target.label, current, required, unit);
       hudGoalText.textContent = text.hudNextGoal(line);
       hudGoalProgress.hidden = false;
       hudGoalProgress.max = Math.max(1, target.required);
@@ -2210,6 +2418,12 @@ export function mountGame(root: HTMLElement, options: GameOptions) {
     guideStepTitle.textContent = stepInfo.header;
     guideStepEl.textContent = stepInfo.what;
     guideWhyEl.textContent = stepInfo.why;
+    const coach = guideCoach(state, amount);
+    guideTipEl.textContent = coach.tip;
+    guideJumpTab = coach.jumpTab;
+    const showJump = guideJumpTab !== null && guideJumpTab !== selected && isShown(state, guideJumpTab);
+    guideJumpBtn.hidden = !showJump;
+    if (guideJumpTab) guideJumpBtn.textContent = text.guideJump(tabLabels[guideJumpTab]);
     const zeroIdleBlocked = state.cells < state.housing && idleCells(state) === 0;
     guideConstraint.hidden = !zeroIdleBlocked;
     guideFreeWorkerBtn.hidden = workerCount(state) === 0;

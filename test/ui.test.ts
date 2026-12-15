@@ -9,7 +9,7 @@ import { createProgress, SAVE_KEY } from "../src/ui/progress";
 import { mountGame } from "../src/ui/view";
 import { readGuideHidden } from "../src/main";
 import { CELL_THOUGHT_BASE, CELL_THOUGHT_CATALOG, cellThoughtLines, crumbShotText, chroniclePageText, resourceSources, strainBonusLabels, text, trialRewards, trialRules } from "../src/ui/text";
-import { BAKERY_ARRANGEMENTS, CRUMB_SHOTS, CHRONICLE_PAGES, LOAF_KINDS, RESEARCH_NAMES, TABS, TRIAL_NAMES, TRIAL_OPEN_SHELF, TRIAL_TARGET_SHELF } from "../src/core/data";
+import { BAKERY_ARRANGEMENTS, CRUMB_SHOTS, CHRONICLE_PAGES, DOCTRINE_FINISH_TICK, DOCTRINE_PREVIEW_TICK, LOAF_KINDS, RESEARCH_NAMES, TABS, TRIAL_NAMES, TRIAL_OPEN_SHELF, TRIAL_TARGET_SHELF } from "../src/core/data";
 import { updateMilestones } from "../src/core/milestones";
 import { paintedCells } from "../src/ui/scene";
 import { UTC_DAY_MS } from "../src/core/data";
@@ -2347,4 +2347,156 @@ test("ui: desktop shell unifies app header, collapses guide Why details, and fra
   const assignButtons = Array.from(panel.querySelectorAll<HTMLButtonElement>(".jobs-grid .job-assign"));
   expect(assignButtons).toHaveLength(2);
   expect(assignButtons.map(btn => btn.textContent)).toEqual(["Assign Miller", "Assign Ponderer"]);
+});
+
+test("ui: dynamic guide-tip coaches live states and guide-jump switches tabs", () => {
+  const app = root();
+  const state = newGame(90);
+  state.revealed.push("Work");
+  const game = mountGame(app, { state, now: () => 1000 });
+
+  const tip = app.querySelector<HTMLElement>(".guide-card .guide-tip")!;
+  const jump = app.querySelector<HTMLButtonElement>(".guide-card .guide-jump")!;
+  expect(tip.textContent).toContain("2–4 Ponderers");
+  expect(jump.hidden).toBe(false);
+  expect(jump.textContent).toBe("Open Work →");
+
+  jump.click();
+  expect(control(app, "Work").getAttribute("aria-selected")).toBe("true");
+  expect(jump.hidden).toBe(true);
+
+  // Affordable building tip
+  state.jobs.ponderer = 3;
+  state.research.push("Diastase", "Fermentation");
+  state.revealed.push("Murmurs", "Build");
+  state.resources.rise = 10;
+  game.advance(0);
+  expect(tip.textContent).toContain("Bubble (+5 housing)");
+  expect(jump.hidden).toBe(false);
+  expect(jump.textContent).toBe("Open Build →");
+  jump.click();
+  expect(control(app, "Build").getAttribute("aria-selected")).toBe("true");
+  expect(jump.hidden).toBe(true);
+
+  // Affordable mid-run research tip
+  state.resources.rise = 0;
+  state.research.push("Symbiosis");
+  state.resources.murmurs = 200;
+  game.advance(0);
+  expect(tip.textContent).toContain("Stretch and Fold (×1.5 job output)");
+  expect(jump.hidden).toBe(false);
+  expect(jump.textContent).toBe("Open Murmurs →");
+  jump.click();
+  expect(control(app, "Murmurs").getAttribute("aria-selected")).toBe("true");
+
+  // Idle cells tip when housing has room
+  state.resources.murmurs = 0;
+  state.housing = 15;
+  state.cells = 11;
+  game.advance(0);
+  expect(tip.textContent).toContain("8 idle cells");
+  expect(jump.textContent).toBe("Open Work →");
+
+  // Morale stop tip
+  state.research.push("Acid Wall");
+  state.revealed.push("Fridge");
+  state.guardTarget = 2;
+  Object.assign(state.fridge, { losses: 3, lastLoss: { attack: 3, maxHp: 30 } });
+  game.advance(0);
+  expect(tip.textContent).toContain("Morale stopped after 3 losses");
+  expect(jump.textContent).toBe("Open Fridge →");
+
+  // Shelf 5-9 reminder tip
+  state.fridge.losses = 0;
+  state.fridge.lastLoss = null;
+  state.jobs.miller = 6;
+  state.fridge.shelf = 5;
+  state.bestShelf = 5;
+  game.advance(0);
+  expect(tip.textContent).toContain("Every Shelf 5+ Crock banks Mother");
+  expect(tip.textContent).toContain("Shelf 10 to unlock Bake");
+
+  // Ready to bake (Prestige) tip
+  state.fridge.shelf = 11;
+  state.bestShelf = 10;
+  state.revealed.push("Bake");
+  game.advance(0);
+  expect(tip.textContent).toContain("Ready to Prestige!");
+  expect(jump.textContent).toBe("Open Bake →");
+
+  // Post-bake Heritage -> Bakery coaching
+  state.permanent.bakes = 1;
+  state.permanent.loaves.push({ id: 1, kind: "Boule", size: 10, motherClaimed: 20 });
+  state.revealed.push("Heritage", "Bakery");
+  game.advance(0);
+  expect(jump.textContent).toBe("Open Heritage →");
+  state.permanent.heritage.Appetite = 1;
+  game.advance(0);
+  expect(jump.textContent).toBe("Open Bakery →");
+  expect(tip.textContent).toContain("Bakery");
+
+  // Unplaced loaf after first loaf is already in window -> guideTipLoafWaiting fires
+  state.permanent.bakeryWindow.push({ slot: 0, loaf: state.permanent.loaves.pop()! });
+  state.permanent.loaves.push({ id: 2, kind: "Boule", size: 12, motherClaimed: 25 });
+  game.advance(0);
+  expect(tip.textContent).toContain("unplaced loaf on the rack");
+  expect(jump.textContent).toBe("Open Bakery →");
+});
+
+test("ui: Work hides premature Build warning before Build unlocks and top-bar goal avoids duplicate Murmurs wording", () => {
+  const app = root();
+  const state = newGame(91);
+  state.peakFlour = 25;
+  state.murmursEver = 0.5;
+  state.revealed.push("Work");
+  const game = mountGame(app, { state, now: () => 1000 });
+
+  expect(app.querySelector(".hud-goal-text")?.textContent).toBe("Next goal: 0.5 of 1 murmurs to open Murmurs");
+
+  control(app, "Work").click();
+  const housingWarn = app.querySelector<HTMLElement>(".panel .housing-warning")!;
+  const earlyNote = app.querySelector<HTMLElement>(".panel .early-housing-note")!;
+  expect(housingWarn.hidden).toBe(true);
+  expect(earlyNote.hidden).toBe(false);
+  expect(earlyNote.textContent).toBe("Cells stay at 10/10 until you research Fermentation and unlock Build.");
+  expect(app.querySelectorAll(".jobs-grid .job-controls")).toHaveLength(2);
+
+  state.revealed.push("Build");
+  game.advance(0);
+  expect(housingWarn.hidden).toBe(false);
+  expect(earlyNote.hidden).toBe(true);
+});
+
+test("ui: Fridge shows Doctrine preview banner and Morale-stop recovery hint with gear and guard targets", () => {
+  const app = root();
+  const state = newGame(92);
+  state.research.push("Diastase", "Fermentation", "Symbiosis", "Acid Wall", "Writing in Foam");
+  state.revealed.push("Fridge");
+  state.tallies.thought = 10;
+  state.ticks = DOCTRINE_PREVIEW_TICK;
+  state.guardTarget = 2;
+  state.resources.tang = 20;
+  Object.assign(state.fridge, { shelf: 1, jar: 1, moldHp: 450, losses: 3, lastLoss: { attack: 3, maxHp: 30 } });
+  const game = mountGame(app, { state, now: () => 1000 });
+
+  control(app, "Fridge").click();
+  const doctrineBanner = app.querySelector<HTMLElement>(".fridge-doctrine")!;
+  expect(doctrineBanner.hidden).toBe(false);
+  expect(doctrineBanner.textContent).toContain("The cells lean toward");
+
+  const recovery = app.querySelector<HTMLElement>(".fridge-recovery")!;
+  expect(recovery.hidden).toBe(false);
+  expect(recovery.textContent).toContain("450 / 600 HP");
+  expect(recovery.textContent).toContain("Acid Spears");
+  expect(recovery.textContent).toContain("20 Tang");
+  expect(recovery.textContent).toContain("2 → 2.2");
+  expect(recovery.textContent).toContain("Guard target to 4 (+2 more guards)");
+  const recoveryParagraphs = recovery.querySelectorAll("p");
+  expect(recoveryParagraphs[0]?.title).toContain("450 / 600 HP");
+  expect(recoveryParagraphs[1]?.title).toContain("20 Tang");
+
+  state.ticks = DOCTRINE_FINISH_TICK - 1;
+  game.advance(0.1);
+  expect(state.doctrine).not.toBeNull();
+  expect(doctrineBanner.hidden).toBe(true);
 });
