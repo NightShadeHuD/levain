@@ -21,6 +21,7 @@ local models, so every task is small and names the tests that settle it.
 - Crumb Shots, the Chronicle, the ending and Festival mode (sections 12 and 13).
 - Saving in the browser, with export and import as text.
 - A static build that GitHub Pages serves.
+- Optional offline native packaging via Tauri (macOS, Windows, Linux) and Capacitor (iOS, Android) using local transactional saves alongside v22 text export/import, keeping the web `dist/` bundle zero-runtime-dependency and under 500 KB.
 
 ### Non-goals — do not build
 
@@ -28,7 +29,7 @@ local models, so every task is small and names the tests that settle it.
 - No streaks, no expiring rewards, no penalty for being away, no paid anything.
 - No UI framework and no runtime dependency (D-1).
 - No big-number library: JavaScript numbers are enough for this game's range (D-4).
-- No mobile app and no desktop wrapper.
+- No cloud sync, store accounts, or runtime JS frameworks in the web bundle; native shells are thin offline wrappers around the same static build.
 - No sound in the first release.
 - No translations in the first release. Keep all text in `src/ui/text.ts` so they can come later.
 
@@ -352,3 +353,4 @@ State is one of: ☐ not started, in progress, done at `<sha>`, ~~dropped~~ with
 | 2026-12-12 | `dc62592` | Independent review | 0 Important findings (1 minor clarity nit in `README.md`). GitHub Actions workflow intentionally omitted per owner instruction and INVARIANTS §J10. | T-29 |
 | 2026-12-14 | `e5cc2b9` | `LOOSEN_GATES=1 SUITE_TIMEOUT=30 PLANTED_SECONDS=full bash tests/gates.sh --breaks-from docs/briefs/T-30.md` | 254 tests executed, 0 failed, 0 skipped, floor 254. Three named T-30 mutations caught. 19 of 25 gates passed, six skipped as unconfigured. `dist: 178 KB`. Owner approved `DESIGN_OWN_THEME=1` warm sourdough bakery palette. | T-30 |
 | 2026-12-14 | `e5cc2b9` | Independent review and live browser verification | 0 remaining Important findings after fixing contrast (dark primary 5.61:1, light borders 4.37:1), HUD/caption exact tooltips, Bakery em-dash, mobile file-input overflow, and sub-1/s decimal rates. Live browser verified Light & Dark modes, 0px overflow at 390px and 1280px, instant `+` assignment, and 500ms blur-persistence. | T-30 |
+| 2026-12-14 | `8500aa8` | `LOOSEN_GATES=1 SUITE_TIMEOUT=30 PLANTED_SECONDS=full bash tests/gates.sh` | 281 tests executed, 0 failed, 0 skipped, floor 281. 19 of 25 gates passed. `dist: 209 KB`. `pacing: all targets met`. 8h offline replay `~6.6s -> ~20ms`. Live browser verified `1280×800` Light/Dark `0px` scrollbars & `390×844` mobile Feed above the fold. | T-30 (v0.1.0: Batches 1–4 & Desktop App-Shell) |

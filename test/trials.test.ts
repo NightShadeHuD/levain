@@ -287,3 +287,20 @@ test("trials: strict version 18 refuses corrupt wins, classes and records", () =
     { trialRecords: { Rye: { splits: {}, rate: 0, extra: true } } },
   ]) expect(deserialise(JSON.stringify({ ...state, ...change })).ok).toBe(false);
 });
+
+test("trials: Hot Kitchen does not drain Tang while away at equal ticks", () => {
+  const hot = trialState("Hot Kitchen");
+  hot.lastSeenMs = 1000;
+  hot.research.push("Diastase", "Fermentation", "Symbiosis");
+  hot.resources.sugar = 100;
+  assign(hot, "sourer", 1);
+  const normal = structuredClone(hot);
+  normal.activeTrial = null;
+
+  observeTime(hot, 61_000);
+  observeTime(normal, 121_000);
+  expect(hot.ticks).toBe(600);
+  expect(normal.ticks).toBe(600);
+  expect(hot.resources.tang).toBeCloseTo(normal.resources.tang, 12);
+  expect(hot.resources.tang).toBeCloseTo(12, 10);
+});

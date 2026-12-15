@@ -43,10 +43,13 @@ function keepRatios(state: GameState): void {
   if (ratios.some(value => !validRatio(value))) return;
   const total = ratios.reduce((sum, value) => sum + value, 0);
   if (total === 0) return;
-  const available = BigInt(Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, Math.floor(state.cells - Math.max(state.guardTarget, committedGuards(state))))));
+  const guardReserve = Math.max(state.guardTarget, committedGuards(state));
+  const available = Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, Math.floor(state.cells - guardReserve)));
+  const reserveIdle = Math.floor(state.cells) < state.housing && available >= 1 && (guardReserve === 0 || available > 1);
+  const assignable = BigInt(reserveIdle ? available - 1 : available);
   const denominator = BigInt(total);
-  const shares = ratios.map((ratio, index) => ({ index, count: available * BigInt(ratio) / denominator, remainder: available * BigInt(ratio) % denominator }));
-  let left = available - shares.reduce((sum, share) => sum + share.count, 0n);
+  const shares = ratios.map((ratio, index) => ({ index, count: assignable * BigInt(ratio) / denominator, remainder: assignable * BigInt(ratio) % denominator }));
+  let left = assignable - shares.reduce((sum, share) => sum + share.count, 0n);
   const ranked = [...shares].sort((a, b) => a.remainder === b.remainder ? a.index - b.index : a.remainder > b.remainder ? -1 : 1);
   for (const share of ranked) {
     if (left === 0n) break;

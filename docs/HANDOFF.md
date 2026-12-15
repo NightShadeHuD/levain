@@ -23,18 +23,18 @@ finding**: say so, do not reconcile it silently.
 ## 3. Current state
 
 ```
-REVISION:   T-30 overhaul landed at e5cc2b9, 2026-12-14 (save format v22; DESIGN_OWN_THEME=1)
-SUITE:      254 passed, 0 failed, 0 skipped (tracked floor 254)
-GATES:      19 of 25 passed, 6 unconfigured, 3 T-30 mutations caught; dist: 178 KB; live browser verified Light & Dark modes at 390px and 1280px. SPEC §5 records the commands, review and live verification.
+REVISION:   v0.1.0 release metadata and checkpoint landed at 8500aa8, 2026-12-14 (save format v22; DESIGN_OWN_THEME=1)
+SUITE:      281 passed, 0 failed, 0 skipped (tracked floor 281)
+GATES:      19 of 25 passed, 6 unconfigured, dist: 209 KB, pacing: all targets met; live browser verified 1280×800 Light/Dark 0px scrollbars & 390×844 mobile Feed above the fold. SPEC §5 records commands, review and verification.
 CREW:       Hosted Gemini Flash builders, separate reviewer and live browser verifier directed by Antigravity.
-NEXT:       T-30 (Owner's hour of play — AC-54) on the redesigned build, then record owner note and mark T-30 done.
-NOT DONE:   T-30 awaits the owner's full hour-long playtest note (AC-54). The GitHub Actions workflow listed in T-29 remains intentionally omitted per owner instruction and INVARIANTS §J10. Changes are committed locally only; not pushed to GitHub.
+NEXT:       Owner playtest and next-step roadmap. Optional GitHub push upon owner approval (public origin/main currently at 6b46db1).
+NOT DONE:   Owner playtest follow-ups and next-step roadmap. GitHub Actions workflow intentionally omitted per owner instruction and INVARIANTS §J10. Local commit 8500aa8 awaits owner approval before pushing to GitHub.
 ```
 
 ## 4. Next action
 
 ```
-Owner runs `npm run dev`, plays the redesigned Levain build for an hour (AC-54), and reports any further polish or balance adjustments. Once the owner approves, record their note in SPEC.md §5 and mark T-30 done.
+Owner reviews the v0.1.0 release checkpoint and plans the next roadmap phase. Once approved, push to origin/main.
 ```
 
 Work rules for every task:

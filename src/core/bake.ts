@@ -18,16 +18,21 @@ export function bakerTimerReady(state: GameState, mode: "active" | "away" = "act
     && clearedShelf(state.fridge) >= state.automation.bakeShelf && quoteBake(state) !== null;
 }
 
-export function quoteBake(state: GameState): Loaf | null {
+export function quotedMother(state: GameState): number | null {
   if (!mayBake(state)) return null;
-  const id = state.permanent.bakes + 1;
-  if (!Number.isSafeInteger(id)) return null;
+  if (!Number.isSafeInteger(state.permanent.bakes + 1)) return null;
   const flavor = Math.min(state.flavor, BAKE_FLAVOR_CAP) / BAKE_FLAVOR_CAP;
+  return Math.min(VALUE_CAP, state.fridge.bankedMother * (1 + flavor));
+}
+
+export function quoteBake(state: GameState): Loaf | null {
+  const motherClaimed = quotedMother(state);
+  if (motherClaimed === null) return null;
   return {
-    id,
+    id: state.permanent.bakes + 1,
     kind: state.activeTrial === null ? "Boule" : TRIAL_LOAVES[state.activeTrial],
     size: clearedShelf(state.fridge),
-    motherClaimed: Math.min(VALUE_CAP, state.fridge.bankedMother * (1 + flavor)),
+    motherClaimed,
   };
 }
 

@@ -78,12 +78,29 @@ export function recogniseArrangements(state: GameState): BakeryArrangement[] {
 export function setFestivalMode(state: GameState, enabled: boolean): boolean {
   assertPlayableState(state);
   if (!state.permanent.festivalStarted) return false;
+  const wasEnabled = state.permanent.festivalMode;
+  const prevMax = encounterStats(state).hp;
+  const prevForayMax = state.fridge.foray ? moldStats(state.fridge.foray.shelf, state.fridge.foray.jar, wasEnabled).hp : 0;
   state.permanent.festivalMode = enabled;
   const maxHp = encounterStats(state).hp;
-  if (state.fridge.moldHp > maxHp) state.fridge.moldHp = maxHp;
-  if (state.fridge.foray) {
-    const forayMax = moldStats(state.fridge.foray.shelf, state.fridge.foray.jar, enabled).hp;
-    if (state.fridge.foray.moldHp > forayMax) state.fridge.foray.moldHp = forayMax;
+  if (!wasEnabled && enabled) {
+    if (state.fridge.moldHp > 0 && prevMax > 0) {
+      state.fridge.moldHp = state.fridge.moldHp >= prevMax
+        ? maxHp
+        : Math.min(maxHp, state.fridge.moldHp * (maxHp / prevMax));
+    }
+    if (state.fridge.foray && state.fridge.foray.moldHp > 0 && prevForayMax > 0) {
+      const forayMax = moldStats(state.fridge.foray.shelf, state.fridge.foray.jar, true).hp;
+      state.fridge.foray.moldHp = state.fridge.foray.moldHp >= prevForayMax
+        ? forayMax
+        : Math.min(forayMax, state.fridge.foray.moldHp * (forayMax / prevForayMax));
+    }
+  } else {
+    if (state.fridge.moldHp > maxHp) state.fridge.moldHp = maxHp;
+    if (state.fridge.foray) {
+      const forayMax = moldStats(state.fridge.foray.shelf, state.fridge.foray.jar, enabled).hp;
+      if (state.fridge.foray.moldHp > forayMax) state.fridge.foray.moldHp = forayMax;
+    }
   }
   return true;
 }

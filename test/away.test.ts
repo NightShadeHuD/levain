@@ -222,3 +222,40 @@ test("away: a pending raisin and its random stream wait through absence", () => 
     pending: true, remainingTicks: 0, carryMicros: 0, rng: { state: 123456 },
   });
 });
+
+test("step: cached multi-tick step matches single-tick stepping bit-for-bit", () => {
+  const batched = starting();
+  batched.permanent.bakes = 19;
+  batched.bestShelf = 25;
+  batched.research.push("Diastase", "Fermentation", "Symbiosis", "Acid Wall", "Levain Build", "Gluten Weaving", "Stretch and Fold");
+  batched.cells = 95;
+  batched.housing = 500;
+  batched.resources.flour = 500;
+  batched.resources.sugar = 500;
+  batched.resources.rise = 500;
+  batched.resources.murmurs = 1000;
+  batched.flourCap = 5000;
+  batched.ticks = 8990;
+  batched.guardTarget = 10;
+  batched.daily = { highestDay: 0, pendingDay: null, activatedDay: 0, activatedKind: 0 };
+  for (let i = 0; i < 6; i += 1) {
+    batched.permanent.bakeryWindow.push({ slot: i, loaf: { id: i + 1, kind: "Boule", size: 12 + i, motherClaimed: 200 } });
+  }
+  batched.permanent.activeStrains.push({
+    id: 1, name: "Test Strain", tier: "Robust", bonuses: [{ kind: "flour", percent: 10 }, { kind: "growth", percent: 12 }], rerolls: 0,
+  });
+  batched.automation = {
+    ratioKeeper: true,
+    ratios: { miller: 2, ponderer: 1, enzymer: 2, fermenter: 2, sourer: 1 },
+    buildersHand: true,
+    steward: true,
+    bakersTimer: false,
+    bakeShelf: 25,
+  };
+  updateReveal(batched);
+  const single = structuredClone(batched);
+
+  step(batched, 30, "active");
+  for (let i = 0; i < 300; i += 1) step(single, 0.1, "active");
+  expect(batched).toEqual(single);
+});

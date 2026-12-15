@@ -168,3 +168,80 @@ test("save: a bake commits before replacing the active batch and keeps accounted
   expect(deserialise(shared.disk.get(SAVE_KEY)!)).toEqual({ ok: true, state: tab.state() });
   expect(before.permanent.bakes).toBe(0);
 });
+
+test("save: resetProgress clears a future lastSeenMs and rebaseClock resets it to now", async () => {
+  let now = 100_000;
+  const disk = new Map<string, string>();
+  let state = newGame(3);
+  state.lastSeenMs = 500_000;
+  const progress = createProgress({
+    now: () => now,
+    storage: () => ({
+      getItem: key => disk.get(key) ?? null,
+      setItem: (key, value) => { disk.set(key, value); },
+    }),
+    claim: async () => () => undefined,
+    requestHandoff: () => undefined,
+    snapshot: () => state,
+    accept: next => { state = next; },
+    access: () => undefined,
+    warning: () => undefined,
+  });
+  expect(await progress.start()).toBe(true);
+  expect(progress.save()).toBe(true);
+  expect(state.lastSeenMs).toBe(500_000);
+
+  expect(progress.rebaseClock()).toBe(true);
+  expect(state.lastSeenMs).toBe(100_000);
+  expect(state.saveCounter).toBe(2);
+  expect(deserialise(disk.get(SAVE_KEY)!)).toEqual({ ok: true, state });
+
+  state.lastSeenMs = 900_000;
+  expect(await progress.resetProgress(newGame(8))).toBe(true);
+  expect(state.rng.state).toBe(8);
+  expect(state.lastSeenMs).toBe(100_000);
+  expect(state.saveCounter).toBe(3);
+
+  let manualState = newGame(5);
+  manualState.lastSeenMs = 999_000;
+  const manual = createProgress({
+    now: () => now,
+    storage: () => ({ getItem: () => null, setItem: () => undefined }),
+    claim: async () => { throw new Error("no locks"); },
+    requestHandoff: () => undefined,
+    snapshot: () => manualState,
+    accept: next => { manualState = next; },
+    access: () => undefined,
+    warning: () => undefined,
+  });
+  expect(await manual.start()).toBe(true);
+  expect(manual.rebaseClock()).toBe(true);
+  expect(manualState.lastSeenMs).toBe(100_000);
+  manualState.lastSeenMs = 888_000;
+  expect(await manual.resetProgress(newGame(6))).toBe(true);
+  expect(manualState.lastSeenMs).toBe(100_000);
+  expect(manualState.rng.state).toBe(6);
+});
+
+test("save: commitBake followed by two save calls keeps writer access and one loaf", async () => {
+  const shared = sharedBrowser();
+  const tab = shared.open(1);
+  expect(await tab.progress.start()).toBe(true);
+  const current = tab.state();
+  current.research.push("Diastase", "Fermentation", "Symbiosis", "Acid Wall");
+  current.bestShelf = 10;
+  Object.assign(current.fridge, { shelf: 11, bankedMother: 30 });
+  const result = bake(current)!;
+  expect(tab.progress.commitBake(result.next)).toBe(true);
+  expect(tab.state().saveCounter).toBe(1);
+  expect(tab.progress.save()).toBe(true);
+  expect(tab.progress.save()).toBe(true);
+  expect(tab.access()).toBe("writer");
+  expect(tab.state().saveCounter).toBe(3);
+  const reloaded = deserialise(shared.disk.get(SAVE_KEY)!);
+  expect(reloaded.ok).toBe(true);
+  if (reloaded.ok) {
+    expect(reloaded.state.permanent.loaves).toHaveLength(1);
+    expect(reloaded.state.saveCounter).toBe(3);
+  }
+});

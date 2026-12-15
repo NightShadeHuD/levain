@@ -6,19 +6,91 @@ export const PALETTE = [
 ] as const;
 
 export const CELL_SPRITES = {
-  idle: [".FF.", "F66F", "F36F", ".FF."],
-  miller: [".AA.", "A66A", "F36F", ".FF."],
-  ponderer: [".CC.", "C66C", "F36F", ".FF."],
-  enzymer: [".DD.", "D66D", "F36F", ".FF."],
-  fermenter: [".99.", "9669", "F36F", ".FF."],
-  sourer: [".EE.", "E66E", "F36F", ".FF."],
+  idle: [
+    "......",
+    ".3333.",
+    "3FFFF3",
+    "3A66A3",
+    "363363",
+    "3FFFF3",
+    ".3333.",
+  ],
+  miller: [
+    ".3333.",
+    "3ABAB3",
+    "3BBBB3",
+    ".3333.",
+    "3F3F3.",
+    "3FF3B3",
+    ".3333.",
+  ],
+  ponderer: [
+    "333333",
+    "3CCCC3",
+    "3FCC33",
+    "3A33A3",
+    "3FFFF3",
+    ".3663.",
+    ".3333.",
+  ],
+  enzymer: [
+    "..33..",
+    ".3DD3.",
+    "3DDDD3",
+    "33FF3.",
+    "3FF333",
+    "3F3AD3",
+    ".3333.",
+  ],
+  fermenter: [
+    ".333..",
+    "39993.",
+    "333333",
+    "3F33A3",
+    "3FF333",
+    "36663.",
+    ".333..",
+  ],
+  sourer: [
+    "...33.",
+    ".33EE3",
+    "3EEE3.",
+    "3FFF33",
+    "3F33D3",
+    "3FF33.",
+    ".333..",
+  ],
 } as const;
 
 export const BUBBLE_SPRITE = [".7.", "7.7", ".7."];
 export const FLOUR_SPRITE = [".A.", "AAA", ".A."];
-export const ROOM_SPRITE = ["..777..", ".76667.", "7666667", "7667667", "7777777"];
-export const ARCH_SPRITE = ["..777777..", ".77666677.", "7766666677", "7766666677", "77.7777.77"];
-export const SPIRE_SPRITE = ["...7...", "..777..", "..767..", ".77677.", ".76667.", "7766677", "7777777"];
+export const SPARKLE_SPRITE = [".F.", "FAF", ".F."];
+export const ROOM_SPRITE = [
+  "..333..",
+  ".3FAF3.",
+  "3FAAAF3",
+  "3FF3FF3",
+  "3FF3FF3",
+  "3333333",
+];
+export const ARCH_SPRITE = [
+  "..33AA33..",
+  ".378AA873.",
+  "3773333773",
+  "373.FF.373",
+  "373....373",
+  "333....333",
+];
+export const SPIRE_SPRITE = [
+  "...3...",
+  "..3A3..",
+  "..373..",
+  ".33333.",
+  ".3FCF3.",
+  ".3ACA3.",
+  "373F373",
+  "3333333",
+];
 
 export const GUARD_SPRITE = [".33.", "3CC3", ".6.2", "22.2"];
 export const MOLD_SPRITES = {

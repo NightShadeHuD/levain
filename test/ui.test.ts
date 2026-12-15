@@ -1,12 +1,15 @@
 import { Window } from "happy-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { exportText, importText } from "../src/core/save";
+import { exportText, importText, deserialise } from "../src/core/save";
 import { newGame } from "../src/core/state";
 import { discoverStrain } from "../src/core/strains";
+import { step } from "../src/core/step";
 import { activeClock } from "../src/ui/clock";
+import { createProgress, SAVE_KEY } from "../src/ui/progress";
 import { mountGame } from "../src/ui/view";
+import { readGuideHidden } from "../src/main";
 import { CELL_THOUGHT_BASE, CELL_THOUGHT_CATALOG, cellThoughtLines, crumbShotText, chroniclePageText, resourceSources, strainBonusLabels, text, trialRewards, trialRules } from "../src/ui/text";
-import { CRUMB_SHOTS, CHRONICLE_PAGES, RESEARCH_NAMES, TABS, TRIAL_NAMES, TRIAL_OPEN_SHELF, TRIAL_TARGET_SHELF } from "../src/core/data";
+import { BAKERY_ARRANGEMENTS, CRUMB_SHOTS, CHRONICLE_PAGES, LOAF_KINDS, RESEARCH_NAMES, TABS, TRIAL_NAMES, TRIAL_OPEN_SHELF, TRIAL_TARGET_SHELF } from "../src/core/data";
 import { updateMilestones } from "../src/core/milestones";
 import { paintedCells } from "../src/ui/scene";
 import { UTC_DAY_MS } from "../src/core/data";
@@ -1813,4 +1816,535 @@ test("ui: Bake keeps selections across research and Strains focus avoids Reroll"
   target.value = "9";
   target.dispatchEvent(new Event("change", { bubbles: true }));
   expect(app.querySelector('.panel [role="status"]')?.textContent).toBe(text.invalidBakeShelf(10));
+});
+
+test("ui: 10-step Baker's guide, Feed/Hear/Crumb Shot clarifications, and compact grid layout", () => {
+  const app = root();
+  const state = newGame(33);
+  const game = mountGame(app, { state, now: () => 1000 });
+
+  const hud = app.querySelector<HTMLElement>(".hud-bar")!;
+  const layout = app.querySelector<HTMLElement>(".game-layout")!;
+  const scene = app.querySelector<HTMLElement>(".scene")!;
+  const guide = app.querySelector<HTMLElement>(".guide-card")!;
+  expect(hud.nextElementSibling).toBe(layout);
+  expect(scene.contains(guide)).toBe(true);
+
+  expect(guide.textContent).toContain("Step 1 of 10: Wake the jar");
+  expect(guide.textContent).toContain("You only need to click Feed to jump-start a batch");
+  expect(app.querySelector(".feed-hint")?.textContent).toBe("Manual boost (+5 base flour per click). Assign Millers in Work for automatic flour.");
+  expect(app.querySelector(".cell-story-note")?.textContent).toContain(text.cellThoughtNote);
+
+  for (let i = 0; i < 5; i += 1) control(app, "Feed the jar").click();
+  expect(guide.textContent).toContain("Step 2 of 10: Assign your first workers");
+  control(app, "Work").click();
+  expect(app.querySelectorAll(".jobs-grid > .item").length).toBeGreaterThanOrEqual(2);
+
+  app.querySelector<HTMLButtonElement>('button[aria-label="Assign max Ponderer"]')!.click();
+  game.advance(10.1);
+  expect(guide.textContent).toContain("Step 3 of 10: Unlock Sugar");
+
+  control(app, "Murmurs").click();
+  expect(app.querySelectorAll(".cards-grid > .item").length).toBeGreaterThanOrEqual(1);
+  control(app, "Diastase").click();
+  expect(guide.textContent).toContain("Step 4 of 10: Unlock Building");
+  expect(guide.textContent).toContain("10/10 cells");
+
+  game.advance(25);
+  control(app, "Fermentation").click();
+  expect(guide.textContent).toContain("Step 5 of 10: Grow your jar");
+
+  control(app, "Build").click();
+  expect(app.querySelectorAll(".cards-grid > .item").length).toBeGreaterThanOrEqual(2);
+
+  state.resources.rise = 10;
+  game.advance(0);
+  control(app, "Buy Bubble").click();
+  state.cells = 11;
+  game.advance(0);
+  expect(guide.textContent).toContain("Step 6 of 10: Unlock the Fridge");
+
+  state.research.push("Symbiosis", "Acid Wall");
+  game.advance(0);
+  expect(guide.textContent).toContain("Step 7 of 10: Send Guards into the Fridge");
+
+  state.bestShelf = 5;
+  game.advance(0);
+  expect(guide.textContent).toContain("Step 8 of 10: Bank your first Mother");
+
+  state.bestShelf = 10;
+  game.advance(0);
+  expect(guide.textContent).toContain("Step 9 of 10: Bake your first batch (Prestige)");
+  expect(guide.textContent).toContain("permanently keeping Mother");
+
+  state.permanent.bakes = 1;
+  state.revealed.push("Heritage", "Trials");
+  game.advance(0);
+  expect(guide.textContent).toContain("Step 10 of 10: Spend Heritage & place your first Loaf");
+  control(app, "Heritage").click();
+  expect(app.querySelectorAll(".cards-grid > .item").length).toBeGreaterThan(2);
+  control(app, "Trials").click();
+  expect(app.querySelectorAll(".cards-grid > .item").length).toBe(TRIAL_NAMES.length);
+
+  state.permanent.heritage.Appetite = 1;
+  game.advance(0);
+  expect(guide.textContent).toContain("After your first bake:");
+
+  state.research.push("Autolyse");
+  control(app, "Jar").click();
+  expect(app.querySelector(".feed-hint")?.textContent).toBe("Manual boost (+10 base flour per click). Assign Millers in Work for automatic flour.");
+
+  state.milestones.counts.feeds = 50;
+  updateMilestones(state);
+  game.advance(0);
+  expect(app.querySelector('.shot-award [role="status"]')?.textContent).toBe("Crumb Shot earned: An old trick.");
+  expect(app.querySelector(".shot-award .shot-award-detail")?.textContent).toBe("Achievement unlocked (+1% permanent flour bonus).");
+  expect(text.invalidBakeShelf(10)).toBe("Enter a shelf between 10 and 2,000.");
+});
+
+test("ui: live observe triggers baker timer only on visible active writer ticks and preserves createProgress saveCounter", async () => {
+  const earlyApp = root();
+  const earlyState = newGame(916);
+  earlyState.permanent.bakes = 20;
+  earlyState.fridge.shelf = 10;
+  earlyState.fridge.moldHp = 600;
+  earlyState.lastSeenMs = 1000;
+  earlyState.automation.bakersTimer = true;
+  earlyState.automation.bakeShelf = 10;
+  const earlyCommit = vi.fn(() => true);
+  const earlyGame = mountGame(earlyApp, { state: earlyState, now: () => 1000, commitBake: earlyCommit });
+  earlyGame.observe(1100);
+  expect(earlyCommit).not.toHaveBeenCalled();
+
+  const hiddenApp = root();
+  const hiddenState = newGame(917);
+  hiddenState.permanent.bakes = 20;
+  hiddenState.fridge.shelf = 11;
+  hiddenState.lastSeenMs = 1000;
+  hiddenState.automation.bakersTimer = true;
+  hiddenState.automation.bakeShelf = 10;
+  const hiddenCommit = vi.fn(() => true);
+  const hiddenGame = mountGame(hiddenApp, { state: hiddenState, now: () => 1000, commitBake: hiddenCommit });
+  hiddenGame.observe(1100, false);
+  expect(hiddenCommit).not.toHaveBeenCalled();
+  hiddenGame.setAccess("reader");
+  hiddenGame.observe(1200, true);
+  expect(hiddenCommit).not.toHaveBeenCalled();
+  hiddenGame.setAccess("writer");
+  const awaySummary = hiddenGame.observe(100_000, true);
+  expect(awaySummary).not.toBeNull();
+  expect(hiddenCommit).not.toHaveBeenCalled();
+
+  const mockApp = root();
+  const mockState = newGame(918);
+  mockState.permanent.bakes = 20;
+  mockState.fridge.shelf = 11;
+  mockState.lastSeenMs = 1000;
+  mockState.automation.bakersTimer = true;
+  mockState.automation.bakeShelf = 10;
+  const mockCommit = vi.fn(() => true);
+  const mockGame = mountGame(mockApp, { state: mockState, now: () => 1000, commitBake: mockCommit });
+  mockGame.observe(1100, true);
+  expect(mockCommit).toHaveBeenCalledTimes(1);
+  expect(mockGame.snapshot().permanent.bakes).toBe(21);
+
+  const disk = new Map<string, string>();
+  let now = 10_000;
+  let accessMode = "starting";
+  const realState = newGame(919);
+  realState.permanent.bakes = 20;
+  realState.fridge.shelf = 11;
+  realState.fridge.bankedMother = 25;
+  realState.lastSeenMs = now;
+  realState.automation.bakersTimer = true;
+  realState.automation.bakeShelf = 10;
+  const realApp = root();
+  const realGame = mountGame(realApp, {
+    state: realState,
+    now: () => now,
+    clockNow: () => now,
+    manageProgress: true,
+    commitBake: incoming => progress.commitBake(incoming),
+    resetProgress: fresh => progress.resetProgress(fresh),
+    rebaseClock: () => progress.rebaseClock(),
+  });
+  const progress = createProgress({
+    storage: () => ({ getItem: key => disk.get(key) ?? null, setItem: (key, value) => { disk.set(key, value); } }),
+    now: () => now,
+    claim: async () => () => undefined,
+    requestHandoff: () => undefined,
+    snapshot: realGame.snapshot,
+    accept: realGame.accept,
+    access: mode => { accessMode = mode; realGame.setAccess(mode); },
+    warning: realGame.warn,
+  });
+  expect(await progress.start()).toBe(true);
+  now += 100;
+  expect(realGame.observe(now, true)).toBeNull();
+  expect(accessMode).toBe("writer");
+  expect(realGame.snapshot().permanent.bakes).toBe(21);
+  expect(realGame.snapshot().permanent.loaves).toHaveLength(1);
+  expect(realGame.snapshot().saveCounter).toBe(1);
+  expect(progress.save()).toBe(true);
+  expect(progress.save()).toBe(true);
+  expect(accessMode).toBe("writer");
+  expect(realGame.snapshot().saveCounter).toBe(3);
+  const reloaded = deserialise(disk.get(SAVE_KEY)!);
+  expect(reloaded.ok).toBe(true);
+  if (reloaded.ok) {
+    expect(reloaded.state.permanent.loaves).toHaveLength(1);
+    expect(reloaded.state.saveCounter).toBe(3);
+  }
+});
+
+test("ui: future lastSeenMs shows clock recovery notice and Rebase clock to now resumes cleanly", async () => {
+  const disk = new Map<string, string>();
+  let now = 100_000;
+  const stalled = newGame(77);
+  stalled.lastSeenMs = 500_000;
+  stalled.jobs.miller = 1;
+  const app = root();
+  const game = mountGame(app, {
+    state: stalled,
+    now: () => now,
+    clockNow: () => now,
+    manageProgress: true,
+    resetProgress: fresh => progress.resetProgress(fresh),
+    rebaseClock: () => progress.rebaseClock(),
+  });
+  const progress = createProgress({
+    storage: () => ({ getItem: key => disk.get(key) ?? null, setItem: (key, value) => { disk.set(key, value); } }),
+    now: () => now,
+    claim: async () => () => undefined,
+    requestHandoff: () => undefined,
+    snapshot: game.snapshot,
+    accept: game.accept,
+    access: mode => game.setAccess(mode),
+    warning: game.warn,
+  });
+  expect(await progress.start()).toBe(true);
+
+  const notice = app.querySelector<HTMLElement>('.clock-notice[role="alert"]')!;
+  expect(notice.hidden).toBe(false);
+  expect(notice.textContent).toContain("ahead of system time");
+  game.observe(100_100, true);
+  expect(game.snapshot().ticks).toBe(0);
+
+  control(notice, "Rebase clock to now").click();
+  expect(notice.hidden).toBe(true);
+  expect(game.snapshot().lastSeenMs).toBe(100_000);
+  expect(game.snapshot().flavor).toBe(0);
+  expect(game.snapshot().ticks).toBe(0);
+
+  now = 100_200;
+  game.observe(now, true);
+  expect(game.snapshot().ticks).toBe(2);
+  expect(game.snapshot().lastSeenMs).toBe(100_200);
+
+  game.snapshot().lastSeenMs = 999_000;
+  game.snapshot().revealed.push("Settings");
+  game.advance(0);
+  control(app, "Settings").click();
+  control(app, "Reset save").click();
+  control(app, "Confirm hard reset").click();
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(game.snapshot().lastSeenMs).toBe(now);
+  expect(notice.hidden).toBe(true);
+  now += 200;
+  game.observe(now, true);
+  expect(game.snapshot().ticks).toBe(2);
+});
+
+test("ui: Ancient and Legendary strains confirm scrap while Common keeps 1-click scrap", () => {
+  const app = root();
+  const state = newGame(4);
+  state.revealed.push("Strains");
+  const common = { id: 1, name: "Common Rye", tier: "Common" as const, bonuses: [{ kind: "flour" as const, percent: 3 }], rerolls: 0 };
+  const ancient = { id: 2, name: "Ancient Spelt", tier: "Ancient" as const, bonuses: [{ kind: "growth" as const, percent: 15 }], rerolls: 0 };
+  const legendary = { id: 3, name: "Legendary Emmer", tier: "Legendary" as const, bonuses: [{ kind: "mother" as const, percent: 25 }], rerolls: 0 };
+  state.permanent.strainShelf.push(common, ancient, legendary);
+  const game = mountGame(app, { state, now: () => 1000 });
+  control(app, "Strains").click();
+
+  const findCard = (name: string) => Array.from(app.querySelectorAll<HTMLElement>(".strain-list .item"))
+    .find(card => card.textContent?.includes(name))!;
+
+  control(findCard("Common Rye"), "Scrap (+1 spore)").click();
+  expect(state.permanent.spores).toBe(1);
+  expect(state.permanent.strainShelf.map(s => s.id)).toEqual([2, 3]);
+
+  control(findCard("Ancient Spelt"), "Scrap (+4 spores)").click();
+  expect(state.permanent.spores).toBe(1);
+  expect(state.permanent.strainShelf.map(s => s.id)).toEqual([2, 3]);
+  const confirmCard = findCard("Ancient Spelt");
+  expect(confirmCard.textContent).toContain("Ancient Spelt");
+  expect(confirmCard.textContent).toContain("Ancient");
+  expect(confirmCard.textContent).toContain("4 spores");
+  control(confirmCard, "Cancel").click();
+  expect(state.permanent.strainShelf.map(s => s.id)).toEqual([2, 3]);
+  expect(state.permanent.spores).toBe(1);
+
+  control(findCard("Ancient Spelt"), "Scrap (+4 spores)").click();
+  control(findCard("Ancient Spelt"), "Confirm scrap").click();
+  expect(state.permanent.spores).toBe(5);
+  expect(state.permanent.strainShelf.map(s => s.id)).toEqual([3]);
+
+  control(findCard("Legendary Emmer"), "Scrap (+5 spores)").click();
+  expect(findCard("Legendary Emmer").textContent).toContain("Confirm scrap");
+  game.accept(structuredClone(state));
+  expect(findCard("Legendary Emmer").textContent).not.toContain("Confirm scrap");
+  expect(state.permanent.spores).toBe(5);
+});
+
+test("ui: Sourer displays +0.2 Tang/s matching tick delta and Bake/Trials agree on Salt and Neglect", () => {
+  const app = root();
+  const state = newGame(5);
+  state.revealed.push("Work", "Bake", "Trials");
+  state.research.push("Diastase", "Fermentation", "Symbiosis", "Acid Wall");
+  state.bestShelf = 40;
+  state.fridge.shelf = 11;
+  state.permanent.heritage.Memory = 4;
+  state.resources.sugar = 100;
+  state.hydration = 1;
+  state.jobs.sourer = 1;
+
+  const tickCheck = structuredClone(state);
+  step(tickCheck, 1);
+  expect(tickCheck.resources.tang - state.resources.tang).toBeCloseTo(0.2, 10);
+
+  mountGame(app, { state, now: () => 1000 });
+  control(app, "Work").click();
+  expect(app.textContent).toContain("1 assigned · −0.3 Sugar/s → +0.2 Tang/s");
+  expect(app.querySelector(".hud-bar")?.textContent).toContain("(+0.2/s)");
+
+  control(app, "Trials").click();
+  expect(app.textContent).toContain("Growth runs at ×0.4 (60% slower).");
+  expect(app.textContent).toContain("Feed and Ponderers are disabled. Keep Diastase, Fermentation, Symbiosis, Acid Wall in Memory to begin.");
+
+  control(app, "Bake").click();
+  const choice = app.querySelector<HTMLSelectElement>('select[aria-label="Next batch"]')!;
+  choice.value = "Salt";
+  choice.dispatchEvent(new Event("change", { bubbles: true }));
+  expect(app.textContent).toContain("Growth runs at ×0.4 (60% slower).");
+  expect(app.textContent).not.toContain("40% slower");
+
+  for (const box of Array.from(app.querySelectorAll<HTMLInputElement>(".memory-option input"))) box.click();
+  choice.value = "Neglect";
+  choice.dispatchEvent(new Event("change", { bubbles: true }));
+  expect(app.textContent).toContain("Feed and Ponderers are disabled. Keep Diastase, Fermentation, Symbiosis, Acid Wall in Memory to begin.");
+  expect(app.textContent).not.toContain("Flour cannot be spent");
+});
+
+test("ui: Bakery window displays bottom-to-top rows and places loaves visually to trigger The Tower", () => {
+  const app = root();
+  const state = newGame(6);
+  state.revealed.push("Bakery");
+  state.permanent.bakes = 35;
+  for (let size = 1; size <= 6; size += 1) {
+    state.permanent.loaves.push({ id: size, kind: "Boule", size, motherClaimed: 10 * size });
+  }
+  mountGame(app, { state, now: () => 1000 });
+  control(app, "Bakery").click();
+
+  const cells = Array.from(app.querySelectorAll<HTMLButtonElement>(".bakery-window button"));
+  expect(cells).toHaveLength(36);
+  expect(cells[0]?.dataset.bakeryFocus).toBe("slot-30");
+  expect(cells[0]?.textContent).toBe("Empty window cell 31");
+  expect(cells[30]?.dataset.bakeryFocus).toBe("slot-0");
+  expect(cells[30]?.textContent).toBe("Empty window cell 1");
+
+  const visualBottomToTopSlots = ["Empty window cell 1", "Empty window cell 7", "Empty window cell 13", "Empty window cell 19", "Empty window cell 25", "Empty window cell 31"];
+  for (let i = 0; i < 6; i += 1) {
+    const size = i + 1;
+    control(app, `Loaf ${size}: size ${size} Boule`).click();
+    control(app, visualBottomToTopSlots[i]!).click();
+  }
+  expect(state.permanent.arrangements).toContain("The Tower");
+});
+
+test("ui: guideHidden persists independently of saves, Step 10 waits for loaf placement, Work/guide expose Free 1 worker, and tabs carry group metadata", () => {
+  expect(readGuideHidden()).toBe(false);
+  localStorage.setItem("levain.guideHidden", "1");
+  expect(readGuideHidden()).toBe(true);
+  localStorage.removeItem("levain.guideHidden");
+  vi.spyOn(localStorage, "getItem").mockImplementationOnce(() => { throw new Error("blocked"); });
+  expect(readGuideHidden()).toBe(false);
+
+  let savedHidden = false;
+  const app1 = root();
+  const state1 = newGame(70);
+  state1.revealed.push("Work", "Heritage", "Bakery");
+  state1.housing = 15;
+  state1.jobs.ponderer = 7;
+  state1.jobs.miller = 3;
+  const game1 = mountGame(app1, {
+    state: state1,
+    now: () => 1000,
+    guideHidden: savedHidden,
+    saveGuideHidden: hidden => { savedHidden = hidden; },
+  });
+
+  // Zero-idle constraint notice appears in guide and Work tab, and Free 1 worker frees from largest job (ponderer 7 -> 6).
+  const guide1 = app1.querySelector<HTMLElement>(".guide-card")!;
+  const guideConstraint = guide1.querySelector<HTMLElement>(".guide-constraint")!;
+  expect(guideConstraint.hidden).toBe(false);
+  expect(guideConstraint.textContent).toContain(text.zeroIdleGrowth);
+
+  control(app1, "Work").click();
+  const panelNotice = app1.querySelector<HTMLElement>(".panel .constraint-notice")!;
+  expect(panelNotice.hidden).toBe(false);
+  expect(panelNotice.textContent).toContain(text.zeroIdleGrowth);
+  control(panelNotice, text.freeWorker).click();
+  expect(state1.jobs.ponderer).toBe(6);
+  expect(state1.jobs.miller).toBe(3);
+  expect(panelNotice.hidden).toBe(true);
+  expect(guideConstraint.hidden).toBe(true);
+
+  // Toggle Hide guide -> persists via saveGuideHidden and survives accept() (imported save).
+  control(app1, text.hideGuide).click();
+  expect(savedHidden).toBe(true);
+  expect(guide1.hidden).toBe(true);
+  game1.accept(newGame(71));
+  expect(guide1.hidden).toBe(true);
+
+  // Remount with savedHidden = true starts hidden, and Step 10 stays active until Heritage bought AND loaf placed.
+  const app2 = root();
+  const state2 = newGame(72);
+  state2.permanent.bakes = 1;
+  state2.permanent.heritage.Appetite = 1;
+  state2.permanent.loaves.push({ id: 1, kind: "Boule", size: 10, motherClaimed: 10 });
+  state2.revealed = [...TABS];
+  const game2 = mountGame(app2, { state: state2, now: () => 1000, guideHidden: savedHidden });
+  const guide2 = app2.querySelector<HTMLElement>(".guide-card")!;
+  expect(guide2.hidden).toBe(true);
+  control(app2, text.showGuide).click();
+  expect(guide2.textContent).toContain("Step 10 of 10:");
+
+  control(app2, "Bakery").click();
+  control(app2, "Loaf 1: size 10 Boule").click();
+  control(app2, "Empty window cell 1").click();
+  expect(guide2.textContent).toContain("After your first bake:");
+
+  // Tab group attributes match all 6 categories and group transitions mark data-group-start.
+  const tabEls = Array.from(app2.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+  expect(tabEls.map(t => t.textContent)).toEqual([...TABS]);
+  expect(tabEls.map(t => t.dataset.group)).toEqual([
+    "batch", "batch", "batch", "batch",
+    "fridge",
+    "progress", "progress", "progress", "progress",
+    "bakery",
+    "album", "album",
+    "settings",
+  ]);
+  expect(tabEls.filter(t => t.dataset.groupStart === "true").map(t => t.textContent)).toEqual([
+    "Fridge", "Bake", "Bakery", "Chronicle", "Settings",
+  ]);
+  void game2;
+});
+
+test("bakery: shelf renders distinct theme-only loaf SVGs, size scaling, placing state, and arrangements guide", () => {
+  const app = root();
+  const state = newGame(42);
+  state.revealed.push("Bakery");
+  state.permanent.bakes = 35;
+  state.permanent.arrangements.push("The Market Stall");
+  LOAF_KINDS.forEach((kind, index) => {
+    state.permanent.bakeryWindow.push({
+      slot: index,
+      loaf: { id: index + 1, kind, size: index === 0 ? 1 : index === 6 ? 200 : 10, motherClaimed: 20 },
+    });
+  });
+  state.permanent.loaves.push({ id: 99, kind: "Boule", size: 15, motherClaimed: 30 });
+  mountGame(app, { state, now: () => 1000 });
+  control(app, "Bakery").click();
+
+  const windowEl = app.querySelector<HTMLElement>(".bakery-window")!;
+  expect(windowEl.dataset.placing).toBeUndefined();
+
+  const svgs = Array.from(windowEl.querySelectorAll<SVGElement>(".loaf-art"));
+  expect(svgs).toHaveLength(LOAF_KINDS.length);
+  const markupSet = new Set<string>();
+  for (const svg of svgs) {
+    expect(svg.getAttribute("viewBox")).toBe("0 0 48 32");
+    expect(svg.getAttribute("aria-hidden")).toBe("true");
+    const serialized = svg.innerHTML;
+    expect(serialized).not.toMatch(/#[0-9a-fA-F]{3,8}/);
+    markupSet.add(serialized);
+  }
+  expect(markupSet.size).toBe(LOAF_KINDS.length);
+
+  const smallestSvg = windowEl.querySelector<SVGElement>('[data-bakery-focus="slot-0"] .loaf-art')!;
+  const largestSvg = windowEl.querySelector<SVGElement>('[data-bakery-focus="slot-6"] .loaf-art')!;
+  const smallestScale = Number.parseFloat(smallestSvg.style.getPropertyValue("--loaf-scale"));
+  const largestScale = Number.parseFloat(largestSvg.style.getPropertyValue("--loaf-scale"));
+  expect(smallestScale).toBe(0.85);
+  expect(largestScale).toBe(1.15);
+
+  const guide = app.querySelector<HTMLElement>(".bakery-arrangements-guide")!;
+  expect(guide.textContent).toContain("1 of 8 discovered");
+
+  const rackLoaf = control(app, "Loaf 99: size 15 Boule");
+  rackLoaf.click();
+  expect(windowEl.dataset.placing).toBe("true");
+
+  control(app, "Place selected loaf").click();
+  expect(windowEl.dataset.placing).toBeUndefined();
+
+  expect(guide.textContent).toContain("2 of 8 discovered");
+  const guideItems = Array.from(guide.querySelectorAll<HTMLElement>(".bakery-guide-item"));
+  expect(guideItems).toHaveLength(BAKERY_ARRANGEMENTS.length);
+  expect(guideItems[0]?.dataset.earned).toBe("true");
+  expect(guideItems[0]?.textContent).toContain("✓ The Market Stall");
+  expect(guideItems[1]?.dataset.earned).toBe("false");
+  expect(guideItems[1]?.textContent).toContain("The Bread Line:");
+  expect(guideItems[6]?.dataset.earned).toBe("true");
+  expect(guideItems[6]?.textContent).toContain("✓ The Sampler");
+});
+
+test("ui: desktop shell unifies app header, collapses guide Why details, and frames Jar and Work workspaces", () => {
+  const app = root();
+  const state = newGame(88);
+  state.revealed.push("Work");
+  let now = 10 * UTC_DAY_MS + 1000;
+  const game = mountGame(app, { state, now: () => now });
+
+  const header = app.querySelector<HTMLElement>("header.app-header.hud-bar")!;
+  expect(header).not.toBeNull();
+  expect(header.querySelector(".app-header-top h1")?.textContent).toBe("Levain");
+  expect(header.querySelector(".app-header-top .hud-metrics")).not.toBeNull();
+  expect(header.querySelector(".hud-goal-row .guide-toggle")).not.toBeNull();
+  expect(header.nextElementSibling).toBe(app.querySelector(".game-layout"));
+
+  const whyDetails = app.querySelector<HTMLDetailsElement>(".guide-card details.guide-why-details")!;
+  expect(whyDetails).not.toBeNull();
+  expect(whyDetails.open).toBe(false);
+  expect(whyDetails.querySelector("summary")?.textContent).toBe(text.guideWhyToggle);
+  expect(whyDetails.querySelector(".guide-why")?.textContent).toBe(text.guideWhy(text.guideWhys.ponderers));
+
+  const controls = app.querySelector<HTMLElement>(".game-controls")!;
+  expect(controls.querySelector(".workspace-header [role='tablist']")).not.toBeNull();
+  expect(controls.querySelector(".workspace-footer .shot-award")).not.toBeNull();
+
+  const panel = controls.querySelector<HTMLElement>('[role="tabpanel"]')!;
+  expect(panel.querySelectorAll(".metrics .metric-card dt")).toHaveLength(2);
+  expect(panel.querySelector(".jar-action-card .jar-action-main button.primary")?.textContent).toBe(text.feed);
+  expect(panel.querySelector(".jar-action-card .feed-hint")?.textContent).toContain("Manual boost");
+  const dailyCard = panel.querySelector<HTMLElement>(".jar-daily-card")!;
+  expect(dailyCard.hidden).toBe(true);
+  const feastRow = panel.querySelector<HTMLElement>(".jar-feast-row")!;
+  expect(feastRow.hidden).toBe(true);
+  expect(panel.querySelector(".cell-story-note.jar-story-row button")?.textContent).toBe("Hear a cell");
+
+  state.fridge.shelf = 20;
+  state.bestShelf = 20;
+  game.advance(0.1);
+  expect(dailyCard.hidden).toBe(false);
+  expect(dailyCard.querySelector("button")?.textContent).toBe(text.dailyUse);
+  expect(feastRow.hidden).toBe(false);
+
+  control(app, "Work").click();
+  const assignButtons = Array.from(panel.querySelectorAll<HTMLButtonElement>(".jobs-grid .job-assign"));
+  expect(assignButtons).toHaveLength(2);
+  expect(assignButtons.map(btn => btn.textContent)).toEqual(["Assign Miller", "Assign Ponderer"]);
 });

@@ -2,6 +2,7 @@ import { AUTOSAVE_MS, EXPORT_INTERVAL_MS, MILLISECONDS_PER_SECOND, STEP_SECONDS 
 import type { NumberStyle } from "./core/format";
 import { newGame } from "./core/state";
 import { activeClock } from "./ui/clock";
+import { detectPlatform } from "./ui/platform";
 import { createProgress, SAVE_KEY, webLockClaim } from "./ui/progress";
 import { text } from "./ui/text";
 import { mountGame, type Appearance } from "./ui/view";
@@ -10,6 +11,7 @@ import "./ui/game.css";
 
 const APPEARANCE_KEY = "levain.appearance";
 const NUMBER_STYLE_KEY = "levain.numberStyle";
+const GUIDE_HIDDEN_KEY = "levain.guideHidden";
 const EXPORT_KEY = "levain.lastExport";
 const PERSIST_KEY = "levain.persistRequested";
 
@@ -33,6 +35,14 @@ function readNumberStyle(): NumberStyle {
   return "suffix";
 }
 
+export function readGuideHidden(): boolean {
+  try {
+    return localStorage.getItem(GUIDE_HIDDEN_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 function readLastExport(): number {
   try {
     return Number(localStorage.getItem(EXPORT_KEY)) || 0;
@@ -52,7 +62,7 @@ async function requestPersistence(storage: StorageManager | undefined) {
   }
 }
 
-const app = document.getElementById("app");
+const app = typeof document !== "undefined" ? document.getElementById("app") : null;
 if (app) {
   const seed = crypto.getRandomValues(new Uint32Array(1))[0]!;
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -64,12 +74,16 @@ if (app) {
   const game = mountGame(app, {
     state: newGame(seed),
     now: feedNow,
+    clockNow: wallNow,
     appearance: readAppearance(),
     saveAppearance: choice => localStorage.setItem(APPEARANCE_KEY, choice),
     numberStyle: readNumberStyle(),
     saveNumberStyle: choice => localStorage.setItem(NUMBER_STYLE_KEY, choice),
+    guideHidden: readGuideHidden(),
+    saveGuideHidden: hidden => localStorage.setItem(GUIDE_HIDDEN_KEY, hidden ? "1" : "0"),
     nextSeed: () => crypto.getRandomValues(new Uint32Array(1))[0]!,
-    resetProgress: fresh => progress.importProgress(fresh),
+    resetProgress: fresh => progress.resetProgress(fresh),
+    rebaseClock: () => progress.rebaseClock(),
     sceneMode: () => ({ hidden: document.hidden, reduced: motion.matches }),
     manageProgress: true,
     takeOver: () => progress.takeover(),
@@ -93,10 +107,12 @@ if (app) {
     if (!document.hidden && game.observe(wallNow(), false)) progress.save();
   }
 
+  const platform = detectPlatform();
   const progress = createProgress({
     storage: () => localStorage,
     now: wallNow,
     claim: locks ? webLockClaim(locks) : undefined,
+    nativeStore: platform.nativeStore,
     requestHandoff: () => channel?.postMessage("handoff"),
     snapshot: game.snapshot,
     accept: game.accept,
@@ -114,13 +130,6 @@ if (app) {
     }
   });
   const clock = activeClock(() => performance.now(), () => document.hidden, observeVisible, observeVisible);
-  document.addEventListener("visibilitychange", () => {
-    if (document.hidden) {
-      game.observe(wallNow());
-      progress.save();
-    } else observeReturn();
-    clock.reset();
-  });
   window.addEventListener("storage", event => {
     if (event.key === SAVE_KEY) progress.diskChanged();
   });
@@ -130,6 +139,15 @@ if (app) {
   });
   window.addEventListener("pageshow", event => {
     if (event.persisted) void progress.start();
+  });
+  platform.lifecycle.onSuspend(() => {
+    game.observe(wallNow());
+    progress.save();
+    clock.reset();
+  });
+  platform.lifecycle.onResume(() => {
+    observeReturn();
+    clock.reset();
   });
   void progress.start();
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", game.redrawScene);

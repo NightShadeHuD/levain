@@ -1,8 +1,8 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { JARS_PER_SHELF, MONARCH_SHELF_INTERVAL } from "../src/core/data";
 import { newGame } from "../src/core/state";
-import { fridgeEncounter, hitPaintedCell, jarTimeline, makeJarPainter, paintedCells } from "../src/ui/scene";
-import { drawSprite, MONARCH_SPRITES, PALETTE } from "../src/ui/sprites";
+import { BUILD_MS, DEFEAT_MS, fridgeEncounter, hitPaintedCell, jarTimeline, makeJarPainter, MAX_SCENE_PARTICLES, paintedCells } from "../src/ui/scene";
+import { ARCH_SPRITE, CELL_SPRITES, drawSprite, MONARCH_SPRITES, PALETTE, ROOM_SPRITE, SPIRE_SPRITE } from "../src/ui/sprites";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -194,4 +194,103 @@ test("scene: the Great Rising advances through the oven and ends at four seconds
   expect(frame(4100, true)).toEqual([]);
   expect(player.isRising()).toBe(false);
   expect(frame(4200)).toContainEqual(["--jar-glass", 54, 71, 84, 13]);
+});
+
+test("scene: regular jar draws kitchen backsplash, lid clasp, crumb pockets, and animated particles only with cells", () => {
+  const { brush, paint } = canvasPainter();
+  const state = newGame(5);
+  state.cells = 1000;
+  state.housing = 1000;
+  paint(state, 0, false, 0);
+  const drawn = brush.fillRect.mock.results.map(({ value }) => value);
+  expect(drawn).toContainEqual(["--jar-shelf", 0, 28, 192, 1]);
+  expect(drawn).toContainEqual(["--jar-rim", 93, 62, 6, 13]);
+  expect(drawn).toContainEqual(["--jar-dough-mark", 63, 170, 4, 2]);
+
+  const empty = newGame(5);
+  empty.cells = 0;
+  empty.resources.flour = 0;
+  expect(paint(empty, 1750, true, 0)).toEqual({ cells: 0, particles: 0 });
+  empty.cells = 1;
+  expect(paint(empty, 1750, true, 0)).toEqual({ cells: 1, particles: 4 });
+});
+
+test("scene: cell sprites are distinct 6x7 silhouettes with rim outlines and hit box matches 6x7 bounds", () => {
+  const jobs = Object.keys(CELL_SPRITES) as (keyof typeof CELL_SPRITES)[];
+  expect(jobs).toEqual(["idle", "miller", "ponderer", "enzymer", "fermenter", "sourer"]);
+  const serialized = new Set<string>();
+  for (const job of jobs) {
+    const rows = CELL_SPRITES[job];
+    expect(rows).toHaveLength(7);
+    for (const row of rows) expect(row).toHaveLength(6);
+    const joined = rows.join("\n");
+    expect(joined).toContain("3");
+    serialized.add(joined);
+  }
+  expect(serialized.size).toBe(jobs.length);
+
+  for (const arch of [ROOM_SPRITE, ARCH_SPRITE, SPIRE_SPRITE]) {
+    expect(arch.join("\n")).toContain("3");
+  }
+
+  const state = newGame(23);
+  state.cells = 1;
+  const [cell] = paintedCells(state, 0, false);
+  expect(hitPaintedCell(state, 0, false, cell!.x + 5, cell!.y + 6)).toEqual(cell);
+  expect(hitPaintedCell(state, 0, false, cell!.x + 12, cell!.y)).toBeNull();
+
+  const crowded = newGame(23);
+  crowded.cells = 1000;
+  crowded.housing = 1000;
+  for (const time of [0, 1500, 3000, 4500]) {
+    const painted = paintedCells(crowded, time, true);
+    expect(painted).toHaveLength(300);
+    for (const c of painted) {
+      expect(c.x).toBeGreaterThanOrEqual(53);
+      expect(c.x + 5).toBeLessThanOrEqual(138);
+      expect(c.y + 6).toBeLessThanOrEqual(194);
+    }
+  }
+});
+
+test("scene: building purchases and fridge defeats emit non-flashing sparkles capped at 60 and 0 in reduced motion", () => {
+  const { brush, paint } = canvasPainter();
+  const player = jarTimeline(paint);
+  const state = newGame(11);
+  state.cells = 0;
+  state.resources.flour = 0;
+
+  expect(player.frame(state, 0, false, false)).toEqual({ cells: 0, particles: 0 });
+  state.buildings.Pantry += 1;
+  brush.fillRect.mockClear();
+  const buildFrame = player.frame(state, 100, false, false);
+  expect(buildFrame).toEqual({ cells: 0, particles: 8 });
+  expect(brush.fillRect.mock.results.some(({ value }) => value[0] === "--scene-honey")).toBe(true);
+  expect(player.frame(state, 100 + BUILD_MS, false, false)).toEqual({ cells: 0, particles: 0 });
+
+  // Reduced motion suppresses build sparkles.
+  state.buildings.Pantry += 1;
+  expect(player.frame(state, 1000, false, true)).toEqual({ cells: 0, particles: 0 });
+
+  // Defeating hit (tallies.wins increment) and cleared shelf (moldHp === 0) emit fridge victory sparkles when animated.
+  const fridgeState = newGame(11);
+  fridgeState.fridge.moldHp = 0;
+  expect(paint(fridgeState, 200, false, 0, { kind: "fridge", encounter: fridgeEncounter(fridgeState) }))
+    .toEqual({ cells: 0, particles: 0 });
+  brush.fillRect.mockClear();
+  const clearedFrame = paint(fridgeState, 200, true, 0, { kind: "fridge", encounter: fridgeEncounter(fridgeState) });
+  expect(clearedFrame!.particles).toBeGreaterThan(0);
+  expect(clearedFrame!.particles).toBeLessThanOrEqual(MAX_SCENE_PARTICLES);
+  expect(brush.fillRect.mock.results.some(({ value }) => value[0] === "--scene-honey")).toBe(true);
+
+  const combatState = newGame(12);
+  const combatPlayer = jarTimeline(paint);
+  expect(combatPlayer.frame(combatState, 0, false, false, fridgeEncounter(combatState))).toEqual({ cells: 0, particles: 0 });
+  combatState.milestones.counts.wins += 1;
+  combatState.fridge.jar += 1;
+  const winFrame = combatPlayer.frame(combatState, 100, false, false, fridgeEncounter(combatState));
+  expect(winFrame!.particles).toBeGreaterThan(0);
+  expect(winFrame!.particles).toBeLessThanOrEqual(MAX_SCENE_PARTICLES);
+  expect(combatPlayer.frame(combatState, 100 + DEFEAT_MS, false, false, fridgeEncounter(combatState)))
+    .toEqual({ cells: 0, particles: 0 });
 });

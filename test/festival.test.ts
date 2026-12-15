@@ -139,3 +139,34 @@ test("festival: back wall holds at shelf 2,000 and festival flags persist across
   corrupt.permanent.festivalMode = true;
   expect(() => assertPlayableState(corrupt)).toThrow();
 });
+
+test("festival: toggling festival off then on restores proportional festival HP on main jar and foray", () => {
+  const state = readyForFridge();
+  state.permanent.festivalStarted = true;
+  state.permanent.festivalMode = true;
+  state.bestShelf = 50;
+  state.fridge.shelf = 50;
+  state.fridge.jar = 10;
+  state.fridge.moldHp = encounterStats(state).hp;
+  state.resources.crackers = 1000;
+  expect(startForay(state, 40)).toBe(true);
+
+  const fullMainFestival = encounterStats(state).hp;
+  const fullForayFestival = moldStats(40, 1, true).hp;
+  expect(state.fridge.moldHp).toBeCloseTo(fullMainFestival, 6);
+  expect(state.fridge.foray?.moldHp).toBeCloseTo(fullForayFestival, 6);
+
+  expect(setFestivalMode(state, false)).toBe(true);
+  expect(state.fridge.moldHp).toBeCloseTo(moldStats(50, 10, false).hp, 6);
+  expect(state.fridge.foray?.moldHp).toBeCloseTo(moldStats(40, 1, false).hp, 6);
+
+  expect(setFestivalMode(state, true)).toBe(true);
+  expect(state.fridge.moldHp).toBeCloseTo(fullMainFestival, 6);
+  expect(state.fridge.foray?.moldHp).toBeCloseTo(fullForayFestival, 6);
+
+  // Partial damage also scales proportionally when toggled off then on, never discounting Festival HP.
+  state.fridge.moldHp = moldStats(50, 10, false).hp * 0.5;
+  state.permanent.festivalMode = false;
+  expect(setFestivalMode(state, true)).toBe(true);
+  expect(state.fridge.moldHp).toBeCloseTo(fullMainFestival * 0.5, 6);
+});

@@ -1,0 +1,8 @@
+{
+  "appId": "dev.levain.game",
+  "appName": "Levain",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  }
+}

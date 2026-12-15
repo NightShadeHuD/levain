@@ -1,5 +1,6 @@
 import { deserialise, serialise } from "../core/save";
 import type { GameState } from "../core/state";
+import type { NativeSaveStore } from "./platform";
 import { text } from "./text";
 
 export const SAVE_KEY = "levain.save";
@@ -13,6 +14,7 @@ interface ProgressOptions {
   storage: () => Pick<Storage, "getItem" | "setItem">;
   now: () => number;
   claim?: ClaimWriter;
+  nativeStore?: NativeSaveStore | null;
   requestHandoff: () => void;
   snapshot: () => GameState;
   accept: (state: GameState) => void;
@@ -35,6 +37,33 @@ export function createProgress(options: ProgressOptions) {
   let lease: (() => void) | null = null;
   let pending: Promise<boolean> | null = null;
   let generation = 0;
+  let nativeInFlight = false;
+  let pendingNativePayload: string | null = null;
+
+  async function drainNative(store: NativeSaveStore) {
+    try {
+      while (pendingNativePayload !== null) {
+        const next = pendingNativePayload;
+        pendingNativePayload = null;
+        try {
+          await store.save(next);
+        } catch {
+          // Native mirror errors never block newer saves or crash the active session.
+        }
+      }
+    } finally {
+      nativeInFlight = false;
+    }
+  }
+
+  function mirrorNative(serialised: string) {
+    const store = options.nativeStore;
+    if (!store) return;
+    pendingNativePayload = serialised;
+    if (nativeInFlight) return;
+    nativeInFlight = true;
+    void drainNative(store);
+  }
 
   function setMode(next: Access) {
     if (mode === next) return;
@@ -66,7 +95,7 @@ export function createProgress(options: ProgressOptions) {
     setMode("reader");
   }
 
-  function save(incoming = options.snapshot(), batchReset = false): boolean {
+  function save(incoming = options.snapshot(), batchReset = false, rebaseLastSeen = false): boolean {
     if (!lease) return false;
     const current = options.snapshot();
     const disk = readDisk();
@@ -82,10 +111,12 @@ export function createProgress(options: ProgressOptions) {
     const saved = {
       ...incoming,
       saveCounter: Math.max(current.saveCounter, incoming.saveCounter) + 1,
-      lastSeenMs: Math.max(current.lastSeenMs, incoming.lastSeenMs, observedAt),
+      lastSeenMs: rebaseLastSeen ? incoming.lastSeenMs : Math.max(current.lastSeenMs, incoming.lastSeenMs, observedAt),
     };
     try {
-      options.storage().setItem(SAVE_KEY, serialise(saved));
+      const serialised = serialise(saved);
+      options.storage().setItem(SAVE_KEY, serialised);
+      mirrorNative(serialised);
       options.warning("");
       if (incoming === current) {
         current.saveCounter = saved.saveCounter;
@@ -116,9 +147,37 @@ export function createProgress(options: ProgressOptions) {
           if (release) release();
           return false;
         }
-        lease = release;
         const disk = readDisk();
-        if (disk.ok && disk.state) options.accept(disk.state);
+        let chosen: GameState | null = disk.ok ? disk.state : null;
+        let adoptedNative = false;
+        if (options.nativeStore) {
+          try {
+            const nativeRaw = await options.nativeStore.load();
+            if (requested !== generation) {
+              if (release) release();
+              return false;
+            }
+            if (typeof nativeRaw === "string" && nativeRaw.length > 0) {
+              const parsed = deserialise(nativeRaw);
+              if (parsed.ok && (!chosen || parsed.state.saveCounter > chosen.saveCounter)) {
+                chosen = parsed.state;
+                adoptedNative = true;
+              }
+            }
+          } catch {
+            // Native fallback errors never block startup or adopt corrupt data.
+          }
+        }
+        lease = release;
+        if (lease && !disk.ok && adoptedNative && chosen) {
+          try {
+            options.storage().setItem(SAVE_KEY, serialise(chosen));
+            options.warning("");
+          } catch {
+            // Leave the storage warning in place if healing localStorage fails.
+          }
+        }
+        if (chosen) options.accept(chosen);
         setMode(lease ? "writer" : "reader");
         return lease !== null;
       } catch {
@@ -153,6 +212,26 @@ export function createProgress(options: ProgressOptions) {
         return true;
       }
       return save(incoming);
+    },
+    async resetProgress(fresh: GameState) {
+      if (!await takeover()) return false;
+      const resetState = { ...fresh, lastSeenMs: options.now() };
+      if (mode === "manual") {
+        options.accept(resetState);
+        return true;
+      }
+      return save(resetState, false, true);
+    },
+    rebaseClock() {
+      const now = options.now();
+      if (mode === "manual") {
+        const current = options.snapshot();
+        options.accept({ ...current, lastSeenMs: now });
+        return true;
+      }
+      if (!lease) return false;
+      const current = options.snapshot();
+      return save({ ...current, lastSeenMs: now }, false, true);
     },
     receiveHandoff() {
       if (lease && save()) relinquish();

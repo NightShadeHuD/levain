@@ -29,7 +29,7 @@ export function awardTrial(state: GameState): boolean {
 }
 
 export function runTrialTick(state: GameState, away: boolean): void {
-  if (state.activeTrial === "Hot Kitchen") state.resources.tang *= (1 - TRIAL_RULES.tangLoss) ** STEP_SECONDS;
+  if (!away && state.activeTrial === "Hot Kitchen") state.resources.tang *= (1 - TRIAL_RULES.tangLoss) ** STEP_SECONDS;
   if (!away && state.activeTrial === "Contamination" && committedGuards(state) < state.cells * TRIAL_RULES.protectedGuardShare) {
     state.cells -= idleCells(state) * Math.min(1, clearedShelf(state.fridge) * TRIAL_RULES.contaminationPerMinute * STEP_SECONDS / SECONDS_PER_MINUTE);
   }

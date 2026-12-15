@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import { helpersUnlocked, runAutomationTick, setAutomationEnabled, setBakeShelf, setJobRatio } from "../src/core/automation";
 import { bake, bakerTimerReady } from "../src/core/bake";
 import { AUTOMATION_RATIO_MAX, RESEARCH_NAMES, WORKER_JOBS } from "../src/core/data";
+import { claimDailyFlour, observeDailyFlour } from "../src/core/daily";
 import { newGame, workerCount } from "../src/core/state";
 import { step } from "../src/core/step";
 
@@ -153,4 +154,83 @@ test("automation: timer readiness requires active visible play and preserves set
   next.automation.ratios.miller = 1;
   expect(state.automation.ratios.miller).toBe(0);
   expect(next.activeTrial).toBe(null);
+});
+
+test("automation: ratioKeeper reserves 1 idle cell when housing opens so cells grow", () => {
+  const state = newGame(23);
+  state.permanent.bakes = 3;
+  state.bestShelf = 25;
+  state.research.push("Diastase", "Fermentation");
+  state.automation.ratioKeeper = true;
+  state.automation.buildersHand = true;
+  state.automation.ratios.miller = 1;
+  state.automation.ratios.ponderer = 1;
+  state.resources.rise = 10;
+  state.resources.sugar = 100;
+
+  // Tick 1: housing is 10/10 at start so Ratio Keeper assigns all 10, then Builder's Hand buys Bubble (housing -> 15).
+  step(state, 0.1);
+  expect(state.buildings.Bubble).toBe(1);
+  expect(state.housing).toBe(15);
+
+  // Subsequent ticks: Ratio Keeper detects open housing, reserves 1 idle cell, and cells grow.
+  step(state, 1);
+  expect(state.cells).toBeGreaterThan(10);
+  expect(workerCount(state)).toBe(Math.floor(state.cells) - 1);
+
+  // With guardTarget active and available > 1, 1 extra idle cell is also reserved while room remains.
+  const guarded = newGame(24);
+  guarded.permanent.bakes = 3;
+  guarded.housing = 20;
+  guarded.guardTarget = 3;
+  guarded.automation.ratioKeeper = true;
+  guarded.automation.ratios.miller = 1;
+  runAutomationTick(guarded);
+  expect(guarded.jobs.miller).toBe(6);
+});
+
+test("automation: active step cache applies daily flour multipliers for flour, sugar, and tang", () => {
+  const cases = [
+    [0, "miller", "flour"],
+    [4, "enzymer", "sugar"],
+    [2, "sourer", "tang"],
+  ] as const;
+  for (const [day, job, resource] of cases) {
+    const buffed = newGame(25);
+    const baseline = newGame(25);
+    for (const s of [buffed, baseline]) {
+      s.research.push("Diastase", "Fermentation", "Symbiosis");
+      s.resources.flour = 100;
+      s.resources.sugar = 100;
+      s.jobs[job] = 2;
+    }
+    observeDailyFlour(buffed, day);
+    expect(claimDailyFlour(buffed, day)).toBe(true);
+    step(buffed, 1, "active");
+    step(baseline, 1, "active");
+    const baseGain = baseline.resources[resource] - (resource === "tang" ? 0 : 100);
+    const buffedGain = buffed.resources[resource] - (resource === "tang" ? 0 : 100);
+    expect(buffedGain).toBeGreaterThan(baseGain);
+    expect(buffedGain).toBeCloseTo(baseGain * 1.25, 10);
+  }
+});
+
+test("automation: step re-runs ratioKeeper in the same step when housing expands mid-step", () => {
+  const state = newGame(26);
+  state.permanent.bakes = 3;
+  state.bestShelf = 25;
+  state.research.push("Diastase", "Fermentation");
+  state.automation.ratioKeeper = true;
+  state.automation.buildersHand = true;
+  state.automation.ratios.miller = 1;
+  state.cells = 10;
+  state.housing = 10;
+  state.resources.rise = 10;
+  state.resources.sugar = 10;
+
+  step(state, 0.3, "active");
+  expect(state.buildings.Bubble).toBe(1);
+  expect(state.housing).toBe(15);
+  expect(state.jobs.miller).toBe(9);
+  expect(state.cells).toBeGreaterThan(10);
 });
